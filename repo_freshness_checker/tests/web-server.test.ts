@@ -233,3 +233,24 @@ test("cancels the active run and reports a partial completion state", async (t) 
   assert.equal(report.status, 200);
   assert.match(await report.text(), /Incomplete report/);
 });
+
+test("rejects over-limit input with locale-independent error message (no ICU)", async (t) => {
+  const directory = await tempDir(t);
+  const paths: ConfigPaths = {
+    directory,
+    token: join(directory, "token"),
+    gui: join(directory, "gui.json"),
+  };
+  const app = await startWebApp({ port: 0, dependencies: { paths } });
+  t.after(() => app.close());
+  const input = Array.from({ length: 2001 }, () => ({ name: "f.md", content: "" }));
+  const req = await fetch(`${app.url}/api/run`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ input, filename: "r", workers: 1, format: "md" }),
+  });
+  assert.equal(req.status, 400);
+  const body = await req.json();
+  assert.match(body.error, /Choose no more than 2000 Markdown files\./);
+  assert.ok(!body.error.includes(","), "error message must not contain locale-specific commas");
+});

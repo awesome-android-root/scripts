@@ -14,8 +14,8 @@
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "coverage:native": "bun x scriptc coverage src/main.ts --coverage=full",
-    "build:native": "bun x scriptc build src/main.ts -o dist/repo-freshness-checker",
-    "build:native:static": "bun x scriptc build src/main.ts -o dist/repo-freshness-checker --static",
+    "build:native": "bun x scriptc build src/main.ts -o dist/repo-freshness-checker --strip --no-keep-llvm",
+    "build:native:static": "bun x scriptc build src/main.ts -o dist/repo-freshness-checker --static --strip --no-keep-llvm",
     "bench": "bun benchmarks/bench.ts"
   },
   "devDependencies": {
