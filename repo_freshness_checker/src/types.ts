@@ -26,15 +26,23 @@ export interface ErrorRecord {
   url: string;
   error: string;
 }
-export type CheckRecord = RepoRecord | ErrorRecord;
-export interface TokenInfo {
-  ok: boolean;
-  level: "ok" | "warn" | "error";
-  login: string | null;
-  limit: number | null;
-  remaining: number | null;
-  message: string;
-}
+export type TokenInfo =
+  | {
+      ok: true;
+      level: "ok";
+      login: string;
+      limit: number | null;
+      remaining: number | null;
+      message: string;
+    }
+  | {
+      ok: false;
+      level: "warn" | "error";
+      login: null;
+      limit: number | null;
+      remaining: number | null;
+      message: string;
+    };
 export interface RateLimitInfo {
   limit: number | null;
   remaining: number | null;
@@ -45,18 +53,14 @@ export interface RepoSuccess {
   pushedAt: Date | null;
   archived: boolean;
   stars: number;
-  description: string;
-  status: number;
   headers: Record<string, string>;
 }
+export type RetryPolicy = { kind: "transient" } | { kind: "rate-limit"; limit: RateLimitKind };
 export interface RepoFailure {
   ok: false;
   error: string;
-  status: number;
   headers: Record<string, string>;
-  transient?: boolean;
-  rateLimited?: boolean;
-  rateLimitKind?: RateLimitKind;
+  retry: RetryPolicy | undefined;
 }
 export type RepoInfo = RepoSuccess | RepoFailure;
 export interface ProgressInfo {
@@ -82,13 +86,11 @@ export interface Summary {
   fresh: number;
   live: number;
   ratio: number;
-  health: string;
   healthLabel: HealthLabel;
   errorKinds: Record<string, number>;
 }
 export interface GuiConfig {
-  lastInput: string[];
-  lastOutput: string;
+  lastFilename: string;
   lastWorkers: number;
   lastFormat: ReportFormat;
 }

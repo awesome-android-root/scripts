@@ -6,7 +6,14 @@ import {
   VERSION,
 } from "./constants.ts";
 import { sleep as defaultSleep, type Sleep } from "./time.ts";
-import type { RateLimitInfo, RateLimitKind, RepoInfo, TokenInfo } from "./types.ts";
+import type {
+  RateLimitInfo,
+  RateLimitKind,
+  RepoFailure,
+  RepoInfo,
+  RetryPolicy,
+  TokenInfo,
+} from "./types.ts";
 
 export type Headers = Record<string, string>;
 export interface GitHubClient {
@@ -14,6 +21,17 @@ export interface GitHubClient {
   fetchRepo(owner: string, repo: string, signal?: AbortSignal): Promise<RepoInfo>;
   fetchInitial(token: string, signal?: AbortSignal): Promise<RateLimitInfo | null>;
 }
+type ApiStatus =
+  | "ok"
+  | "unauthorized"
+  | "not_found"
+  | "unavailable"
+  | "rate_limit"
+  | "rate_limit_primary"
+  | "rate_limit_secondary"
+  | "forbidden"
+  | "server_error"
+  | "other_error";
 
 function headerValue(headers: Headers, name: string): string | undefined {
   const key = name.toLowerCase();
@@ -25,6 +43,13 @@ function integer(value: string | undefined): number | null {
   if (!value?.trim()) return null;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? Math.trunc(parsed) : null;
+}
+function repoFailure(
+  error: string,
+  headers: Headers,
+  retry: RetryPolicy | undefined = undefined,
+): RepoFailure {
+  return { ok: false, error, headers, retry };
 }
 function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -79,7 +104,7 @@ export function parseTimestamp(value: unknown): Date | null {
     : null;
 }
 
-export function classifyStatus(status: number, headers: Headers): string {
+export function classifyStatus(status: number, headers: Headers): ApiStatus {
   if (status === 200) return "ok";
   if (status === 401) return "unauthorized";
   if (status === 404) return "not_found";
@@ -96,7 +121,7 @@ export function classifyStatus(status: number, headers: Headers): string {
 }
 
 export function rateLimitWait(
-  kind: string,
+  kind: RateLimitKind,
   headers: Headers,
   attempt: number,
   nowSeconds = Date.now() / 1000,
@@ -113,10 +138,10 @@ export function rateLimitWait(
 
 function failure(
   message: string,
-  level: TokenInfo["level"] = "error",
+  level: Extract<TokenInfo, { ok: false }>["level"] = "error",
   limit: number | null = null,
   remaining: number | null = null,
-): TokenInfo {
+): Extract<TokenInfo, { ok: false }> {
   return { ok: false, level, login: null, limit, remaining, message };
 }
 
@@ -184,55 +209,48 @@ export class NativeGitHubClient implements GitHubClient {
         signal,
       );
     } catch (error) {
-      return signal?.aborted
-        ? { ok: false, error: "Cancelled", status: 0, headers: {} }
-        : {
-            ok: false,
-            error: isTimeout(error) ? "Timeout" : "Connection error",
-            transient: true,
-            status: 0,
-            headers: {},
-          };
+      const cancelled = signal?.aborted ?? false;
+      return repoFailure(
+        cancelled ? "Cancelled" : isTimeout(error) ? "Timeout" : "Connection error",
+        {},
+        cancelled ? undefined : { kind: "transient" },
+      );
     }
     const { status, headers } = response;
     const kind = classifyStatus(status, headers);
-    if (kind === "ok") {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(response.text);
-      } catch {
-        return { ok: false, error: "Malformed API response", status, headers };
+    switch (kind) {
+      case "ok": {
+        let data: Record<string, unknown>;
+        try {
+          data = record(JSON.parse(response.text));
+        } catch {
+          return repoFailure("Malformed API response", headers);
+        }
+        return {
+          ok: true,
+          pushedAt: parseTimestamp(data.pushed_at),
+          archived: data.archived === true,
+          stars: integer(String(data.stargazers_count ?? 0)) ?? 0,
+          headers,
+        };
       }
-      const data = record(parsed);
-      return {
-        ok: true,
-        pushedAt: parseTimestamp(data.pushed_at),
-        archived: data.archived === true,
-        stars: integer(String(data.stargazers_count ?? 0)) ?? 0,
-        description: typeof data.description === "string" ? data.description : "",
-        status,
-        headers,
-      };
+      case "not_found":
+        return repoFailure("Not found (deleted / private)", headers);
+      case "unavailable":
+        return repoFailure("Unavailable (DMCA / legal)", headers);
+      case "unauthorized":
+        return repoFailure("Unauthorized (401) - token rejected", headers);
+      case "forbidden":
+        return repoFailure("Forbidden (403)", headers);
+      case "rate_limit":
+      case "rate_limit_primary":
+      case "rate_limit_secondary":
+        return repoFailure("Rate-limited", headers, { kind: "rate-limit", limit: kind });
+      case "server_error":
+        return repoFailure("Server error", headers, { kind: "transient" });
+      default:
+        return repoFailure(`HTTP ${status}`, headers);
     }
-    if (kind === "not_found")
-      return { ok: false, error: "Not found (deleted / private)", status, headers };
-    if (kind === "unavailable")
-      return { ok: false, error: "Unavailable (DMCA / legal)", status, headers };
-    if (kind === "unauthorized")
-      return { ok: false, error: "Unauthorized (401) - token rejected", status, headers };
-    if (kind === "forbidden") return { ok: false, error: "Forbidden (403)", status, headers };
-    if (kind.startsWith("rate_limit"))
-      return {
-        ok: false,
-        error: "Rate-limited",
-        rateLimited: true,
-        rateLimitKind: kind as RateLimitKind,
-        status,
-        headers,
-      };
-    if (kind === "server_error")
-      return { ok: false, error: "Server error", transient: true, status, headers };
-    return { ok: false, error: `HTTP ${status}`, status, headers };
   }
 
   async fetchInitial(token: string, signal?: AbortSignal): Promise<RateLimitInfo | null> {
@@ -266,27 +284,17 @@ export class RateLimitCoordinator {
     this.remaining = remaining;
     this.resetTs = resetTs;
   }
-  noteResponse(_status: number, headers: Headers): void {
+  noteResponse(headers: Headers): void {
     const remaining = integer(headerValue(headers, "X-RateLimit-Remaining"));
     const reset = integer(headerValue(headers, "X-RateLimit-Reset"));
     if (remaining !== null) this.remaining = remaining;
     if (reset !== null) this.resetTs = reset;
   }
-  async waitUntilReset(log?: (message: string) => void): Promise<boolean> {
-    if (this.remaining === null || this.remaining > 0 || this.signal?.aborted)
-      return this.remaining === 0 && this.signal?.aborted === true;
+  async waitUntilReset(log?: (message: string) => void): Promise<void> {
+    if (this.remaining === null || this.remaining > 0 || this.signal?.aborted) return;
     const wait = Math.max(0, (this.resetTs ?? this.now() / 1000) - this.now() / 1000) + 2;
-    if (wait <= 0) {
-      this.remaining = null;
-      return false;
-    }
     log?.(`Rate limit exhausted - waiting ${Math.round(wait)}s for reset`);
     await this.sleeper(wait, this.signal);
-    if (this.signal?.aborted) return true;
-    this.remaining = null;
-    return true;
-  }
-  sleep(seconds: number): Promise<void> {
-    return this.sleeper(seconds, this.signal);
+    if (!this.signal?.aborted) this.remaining = null;
   }
 }

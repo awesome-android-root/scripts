@@ -62,6 +62,14 @@ export async function generateHtmlReport(
   path: string,
   options: ReportOptions = {},
 ): Promise<void> {
+  await writeFile(path, renderHtmlReport(results, errors, options), "utf8");
+}
+
+export function renderHtmlReport(
+  results: readonly RepoRecord[],
+  errors: readonly ErrorRecord[],
+  options: ReportOptions = {},
+): string {
   const now = options.now ?? new Date();
   const ordered = [...results].sort(
     (a, b) =>
@@ -70,13 +78,14 @@ export async function generateHtmlReport(
   );
   const summary = summarize(ordered, errors, now);
   const rows: HtmlRow[] = ordered.map((record, index) => {
-    const days = ageDays(record as RepoRecord, now),
-      bucketKey = bucket(record as RepoRecord, now);
+    const days = ageDays(record, now),
+      bucketKey = bucket(record, now);
+    const date = record.date;
     return {
       num: index + 1,
       name: record.name,
       url: record.url,
-      date: days === null ? "" : utcDate(record.date as Date),
+      date: date === null ? "" : utcDate(date),
       age: days === null ? "-" : ageString(days),
       days: days ?? -1,
       stars: record.stars,
@@ -137,5 +146,5 @@ ${banner}<dl class="summary">${tiles}</dl><div class="bar">${bar}</div><div clas
 ${errorSection}<footer>Repo Freshness Checker v${VERSION} | buckets by age of last push: Active &lt;1 yr | Aging 1-3 yrs | Old 3-5 yrs | Stale &gt;5 yrs | Archived | Unknown</footer></div>
 <script>window.__ROWS__ = ${safeJsonForScript(rows)};window.__sortKey='date';</script><script>${JS}</script></body></html>
 `;
-  await writeFile(path, html, "utf8");
+  return html;
 }

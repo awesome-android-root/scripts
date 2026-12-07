@@ -64,7 +64,7 @@ test("native client maps success, errors, and token validation", async (t) => {
   assert.ok(!(await client.fetchRepo("o", "r")).ok);
   response = new Response("", { status: 403, headers: { "X-RateLimit-Remaining": "0" } });
   const rateLimited = await client.fetchRepo("o", "r");
-  assert.ok(!rateLimited.ok && rateLimited.rateLimited);
+  assert.ok(!rateLimited.ok && rateLimited.retry?.kind === "rate-limit");
 });
 
 test("rate-limit coordinator waits once and honors cancellation", async () => {
@@ -78,12 +78,13 @@ test("rate-limit coordinator waits once and honors cancellation", async () => {
     () => 0,
   );
   coordinator.setInitial(5, 100);
-  assert.equal(await coordinator.waitUntilReset(), false);
+  await coordinator.waitUntilReset();
+  assert.equal(waits, 0);
   coordinator.setInitial(0, 100);
-  assert.equal(await coordinator.waitUntilReset(), true);
+  await coordinator.waitUntilReset();
   assert.equal(waits, 1);
   coordinator.setInitial(0, 100);
   controller.abort();
-  assert.equal(await coordinator.waitUntilReset(), true);
+  await coordinator.waitUntilReset();
   assert.equal(waits, 1);
 });

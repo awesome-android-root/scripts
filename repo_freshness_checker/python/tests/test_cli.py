@@ -86,31 +86,41 @@ class TestCli(unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_all_fail_exits_1(self):
-        with mock.patch("cli.check_token", return_value=self._unauth()), \
-             mock.patch("cli.load_token", return_value=""), \
-             mock.patch("cli.process_repos",
-                        return_value=([], _sample_errors(), False)), \
-             mock.patch("cli.save_token"):
-            rc = run_cli([self._input_file(), "-o", "report.md"])
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "report.md"
+            with mock.patch("cli.check_token", return_value=self._unauth()), \
+                 mock.patch("cli.load_token", return_value=""), \
+                 mock.patch("cli.process_repos",
+                            return_value=([], _sample_errors(), False)), \
+                 mock.patch("cli.save_token"):
+                rc = run_cli([self._input_file(), "-o", str(report)])
+            self.assertTrue(report.exists())
         self.assertEqual(rc, 1)
 
     def test_interrupted_exits_130(self):
-        with mock.patch("cli.check_token", return_value=self._unauth()), \
-             mock.patch("cli.load_token", return_value=""), \
-             mock.patch("cli.process_repos",
-                        return_value=([], [], True)), \
-             mock.patch("cli.save_token"):
-            rc = run_cli([self._input_file(), "-o", "report.md"])
+        with tempfile.TemporaryDirectory() as directory:
+            report = Path(directory) / "report.md"
+            with mock.patch("cli.check_token", return_value=self._unauth()), \
+                 mock.patch("cli.load_token", return_value=""), \
+                 mock.patch("cli.process_repos",
+                            return_value=([], [], True)), \
+                 mock.patch("cli.save_token"):
+                rc = run_cli([self._input_file(), "-o", str(report)])
+            self.assertTrue(report.exists())
+            self.assertIn("Incomplete report", report.read_text(encoding="utf-8"))
         self.assertEqual(rc, 130)
 
     def test_no_repos_exits_0(self):
-        empty = Path(tempfile.mktemp(suffix=".md"))
-        empty.write_text("nothing here", encoding="utf-8")
-        with mock.patch("cli.check_token", return_value=self._unauth()), \
-             mock.patch("cli.load_token", return_value=""), \
-             mock.patch("cli.process_repos", return_value=([], [], False)), \
-             mock.patch("cli.save_token"):
-            rc = run_cli([str(empty), "-o", "report.md"])
+        with tempfile.TemporaryDirectory() as directory:
+            empty = Path(directory) / "empty.md"
+            report = Path(directory) / "report.md"
+            empty.write_text("nothing here", encoding="utf-8")
+            with mock.patch("cli.check_token", return_value=self._unauth()), \
+                 mock.patch("cli.load_token", return_value=""), \
+                 mock.patch("cli.process_repos", return_value=([], [], False)), \
+                 mock.patch("cli.save_token"):
+                rc = run_cli([str(empty), "-o", str(report)])
+            self.assertFalse(report.exists())
         self.assertEqual(rc, 0)
 
 

@@ -10,16 +10,12 @@ const ok = (): RepoInfo => ({
   pushedAt: new Date("2024-06-01T00:00:00Z"),
   archived: false,
   stars: 1,
-  description: "",
-  status: 200,
   headers: {},
 });
 const limited = (): RepoInfo => ({
   ok: false,
   error: "Rate-limited",
-  rateLimited: true,
-  rateLimitKind: "rate_limit_primary",
-  status: 403,
+  retry: { kind: "rate-limit", limit: "rate_limit_primary" },
   headers: { "Retry-After": "0" },
 });
 const repos = Array.from({ length: 20 }, (_, index) => ({ owner: "o", repo: `r${index}` }));

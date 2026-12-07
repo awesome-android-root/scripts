@@ -3,8 +3,8 @@
 Checks GitHub repositories listed in Markdown files for their **last-push
 freshness** via the GitHub REST API and produces a sorted Markdown and/or
 standalone HTML report with health scores, star totals and freshness metrics.
-Runs concurrently for speed and offers both a command-line interface and a
-terminal UI.
+Runs concurrently for speed and offers a browser interface and a
+command-line interface.
 
 > The tool measures the age of a repository's **last push** (`pushed_at`), not
 > necessarily the age of the last commit on the default branch.
@@ -19,8 +19,8 @@ terminal UI.
   than a handful of checks.
 
 Node.js, Python, and Tk are not required to run the TypeScript implementation.
-The original Python modules and their regression suite remain in the repository
-as a migration reference.
+The original Python implementation remains available under `python/`; it is
+optional and is not used by the TypeScript app.
 
 ### Install
 
@@ -109,35 +109,53 @@ The extension is derived from the **format**, not blindly from `-o`, so
 - `2` — token rejected / worker count invalid.
 - `130` — interrupted by `SIGINT` (a partial report is still written).
 
-### Terminal UI
+### Python implementation
+
+The original Python GUI and CLI are preserved in `python/` for users who still
+need them. Install its optional dependency and launch from the repository root:
+
+```bash
+# Create the virtual environment
+python3 -m venv .venv
+
+# macOS/Linux
+. .venv/bin/activate
+
+# Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r python/requirements.txt
+
+# Launch the original GUI
+python3 python/repo_freshness_checker.py
+
+# CLI mode
+python3 python/repo_freshness_checker.py README.md -o report.md -t <github_token>
+```
+
+The GUI needs Tk, which may need to be installed separately through your
+operating system. Its tests run with `bun run test:python`.
+
+### Browser app
 
 ```bash
 bun run dev
-# Equivalent direct source command:
-bun src/main.ts --tui
+# Choose a port and do not open a browser automatically:
+bun src/main.ts --web --port 4173 --no-open
 ```
 
-The TUI has Dashboard, Token, Input, Output, Results, Logs, and Settings tabs.
-It reads the same Markdown files, checks repositories with bounded concurrency,
-shows results as they arrive, and writes the same reports as the CLI. Token
-values are masked by default; a deliberate reveal action displays the draft.
-Destructive actions require confirmation.
+The app opens in your browser and binds only to `127.0.0.1`. Choose a folder;
+the app recursively reads only `.md` files and writes the generated reports
+back into that folder. Set a report filename (the format extension is added
+automatically), token, and worker count, then start or cancel a check. While it
+runs, the page shows only the live number of repositories checked out of the
+total; it does not display logs. File contents are sent to the local TypeScript
+server for processing.
 
-Shortcuts: `Ctrl+R` start · `Ctrl+X`/`Ctrl+C` stop · `Ctrl+Q` quit ·
-`Alt+1`–`Alt+7` switch tabs · `Ctrl+O` input · `Ctrl+S` save token ·
-`Ctrl+F` or `/` search · `F` cycle the result status filter · `Enter` open the
-selected repository · `Ctrl+Y` copy its URL · `Esc` return to Dashboard.
-Confirmation dialogs trap focus and default to Cancel.
-
-The terminal interface needs a real TTY. It is not a desktop/Tk GUI, and
-headless processes should use the CLI.
-
-#### Status filters
-
-Active, Aging, Old, Stale, **Archived**, **Unknown** and Unreachable. An
-**Unknown** repository is one GitHub reports as reachable but with **no usable
-push timestamp** (e.g. an empty repository) — it is kept distinct from Archived
-and is excluded from the health-score denominator.
+The browser app uses the same bounded concurrency, GitHub API handling, token
+store, and report generators as the CLI. Existing saved tokens are used without
+being sent to the browser; entered tokens can optionally be saved securely.
+After a run, the generated reports are saved in the selected folder and the
+HTML report can be previewed in the page. Folder access requires a browser that
+supports the File System Access API, such as a recent Chromium-based browser.
 
 ## Freshness classification
 
@@ -179,8 +197,7 @@ Standalone, dependency-free, works from `file://`:
 
 ## Architecture
 
-Strict TypeScript is split into focused modules without a framework or service
-layer:
+Strict TypeScript is split into focused modules without a UI framework:
 
 - `src/classification.ts` — age buckets, health scores, and summary statistics.
 - `src/extraction.ts` — Markdown discovery, GitHub URL parsing, deduplication.
@@ -188,8 +205,9 @@ layer:
   rate-limit coordination.
 - `src/processing.ts` — bounded concurrent workers, retries, and cancellation.
 - `src/report-markdown.ts` / `src/report-html.ts` — report generation.
-- `src/cli.ts` / `src/tui-model.ts` / `src/tui-view.ts` — CLI and terminal UI.
+- `src/cli.ts` / `src/web-server.ts` / `src/web-page.ts` — CLI and browser app.
 - `src/storage.ts` / `src/preferences.ts` / `src/tokens.ts` — safe local storage.
+- `python/` — preserved Python GUI/CLI, dependencies, tests, and parity fixture.
 
 ### Concurrency & rate limits
 
@@ -204,9 +222,8 @@ layer:
 - Each worker takes the next repository from a shared index, keeping the number
   of in-flight checks and scheduling memory bounded for large lists.
 - Cancellation stops scheduling immediately, aborts in-flight fetches and
-  cooldowns, and **preserves every completed result**; the TUI shows
-  **Cancelled** rather than a success message and the report is marked
-  incomplete.
+  cooldowns, and **preserves every completed result**; the browser app shows
+  **Cancelled** and the report is marked incomplete.
 
 ## Build
 
@@ -262,20 +279,32 @@ disabling two checks that scriptc 0.5.1 cannot adopt through `extends`; the root
 ```bash
 bun test                # TypeScript unit, integration, and Python-parity tests
 bun run typecheck       # strict TypeScript, including tests and benchmarks
+bun run format          # format with Bun
+bun run format:check    # verify formatting with Bun
 bun run coverage        # TypeScript test coverage
 bun run bench 10000     # deterministic extraction/classification/worker benchmark
 bun run test:python     # original 84-test Python regression suite
 ```
 
+The Python tests can also run without Bun:
+
+```bash
+python3 -m unittest discover -s python/tests -p 'test_*.py'
+```
+
 The TypeScript suite covers classification boundaries, extraction, API response
 and rate-limit handling, bounded processing, cancellation, report safety, CLI
-exit codes, storage permissions, TUI state transitions, rendering at multiple
-terminal sizes, and a frozen Python reference fixture. Tests use fake clients
-and never contact GitHub.
+exit codes, storage permissions, browser app requests, and a frozen Python
+reference fixture. Tests use fake clients and never contact GitHub.
+To regenerate that fixture from the preserved Python implementation, run
+`python3 python/scripts/capture_python_parity.py`.
 
 ## Limitations
 
-- The TUI requires a TTY; use the CLI for pipes and headless jobs.
+- The browser app requires Bun and a local browser; use the CLI for pipes and
+  headless jobs. Saving beside the inputs requires a browser with the File
+  System Access API.
+- The Python app is optional and maintained separately under `python/`.
 - Native builds currently target the host platform; no cross-compiled release
   matrix is provided.
 - GitHub's undocumented secondary-limit behaviour can only be approximated from

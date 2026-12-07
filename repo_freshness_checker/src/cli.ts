@@ -3,10 +3,9 @@ import { expandInputPaths, extractRepos } from "./extraction.ts";
 import { formatInteger } from "./format.ts";
 import { resolveOutputPaths } from "./output-paths.ts";
 import { processRepos, type ProcessOptions } from "./processing.ts";
-import { generateHtmlReport } from "./report-html.ts";
-import { generateMarkdownReport } from "./report-markdown.ts";
+import { writeReports } from "./report-writer.ts";
 import { loadToken, saveToken } from "./tokens.ts";
-import type { ConfigPaths, ErrorRecord, RepoRecord, ReportFormat } from "./types.ts";
+import type { ConfigPaths, ReportFormat } from "./types.ts";
 import { NativeGitHubClient, type GitHubClient } from "./github.ts";
 
 export interface CliArgs {
@@ -26,7 +25,9 @@ export type ParsedCli =
 export const HELP = `Repo Freshness Checker v${VERSION}
 
 Usage: repo-freshness-checker [options] <file-or-folder>...
-       repo-freshness-checker --tui
+       repo-freshness-checker --web [--port <port>] [--no-open]
+
+With no arguments, the browser app starts on port 4173.
 
 Options:
   -o, --output <path>    Report base path (default: freshness_report)
@@ -34,7 +35,6 @@ Options:
   -t, --token <token>    GitHub personal access token
       --save-token       Validate and save the supplied token
   -w, --workers <count>  Concurrent API workers (default: ${DEFAULT_WORKERS})
-      --tui, --gui       Open the terminal interface
   -h, --help             Show this help
       --version          Show the version
 `;
@@ -87,7 +87,6 @@ export function parseArgs(argv: readonly string[]): ParsedCli {
       args.saveToken = true;
       continue;
     }
-    if (value === "--tui" || value === "--gui") continue;
     const equals = value.startsWith("--") ? value.indexOf("=") : -1;
     const name = equals > 0 ? value.slice(0, equals) : value;
     const option = VALUE_OPTIONS[name];
@@ -109,15 +108,6 @@ export interface CliDependencies {
   process?: typeof processRepos;
   loadToken?: (paths: ConfigPaths) => Promise<string>;
   saveToken?: (token: string, paths: ConfigPaths) => Promise<void>;
-  writeReport?: (
-    format: "md" | "html",
-    results: readonly RepoRecord[],
-    errors: readonly ErrorRecord[],
-    path: string,
-    cancelled: boolean,
-    total: number,
-    now: Date,
-  ) => Promise<void>;
   now?: () => Date;
   log?: (message: string) => void;
   error?: (message: string) => void;
@@ -227,26 +217,13 @@ export async function runCli(
           },
         }));
     clearProgress();
-    const writeReport: NonNullable<CliDependencies["writeReport"]> =
-      dependencies.writeReport ??
-      (async (kind, results, errors, path, cancelled, total, reportNow) => {
-        if (kind === "html")
-          await generateHtmlReport(results, errors, path, { cancelled, total, now: reportNow });
-        else
-          await generateMarkdownReport(results, errors, path, { cancelled, total, now: reportNow });
-      });
-    for (const path of resolveOutputPaths(args.output, args.format)) {
-      await writeReport(
-        path.endsWith(".html") ? "html" : "md",
-        outcome.results,
-        outcome.errors,
-        path,
-        outcome.cancelled,
-        repos.length,
-        now(),
-      );
-      log(`Report saved -> ${path}`);
-    }
+    const reportPaths = resolveOutputPaths(args.output, args.format);
+    await writeReports(outcome.results, outcome.errors, reportPaths, {
+      cancelled: outcome.cancelled,
+      total: repos.length,
+      now: now(),
+    });
+    for (const path of reportPaths) log(`Report saved -> ${path}`);
     log(
       `    Reachable: ${outcome.results.length}  |  Unreachable: ${outcome.errors.length}  |  Elapsed: ${((performance.now() - started) / 1000).toFixed(1)}s`,
     );

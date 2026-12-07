@@ -21,7 +21,7 @@ interface Fixture {
   output_paths: Record<string, string[]>;
 }
 const fixture = JSON.parse(
-  await readFile(new URL("./fixtures/python-parity.json", import.meta.url), "utf8"),
+  await readFile(new URL("../python/tests/fixtures/python-parity.json", import.meta.url), "utf8"),
 ) as Fixture;
 const plain = (value: string): string =>
   value

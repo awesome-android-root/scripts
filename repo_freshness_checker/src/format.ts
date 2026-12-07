@@ -34,16 +34,3 @@ export function safeJsonForScript(value: unknown): string {
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
 }
-
-export function sanitize(message: string, token: string): string {
-  if (token.length === 0) return message;
-  return message.split(token).join("***");
-}
-
-export function clip(value: string, columns: number): string {
-  if (columns <= 0) return "";
-  const characters = [...value];
-  return characters.length <= columns
-    ? value
-    : `${characters.slice(0, Math.max(0, columns - 1)).join("")}…`;
-}

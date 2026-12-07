@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  ageDays,
-  bucket,
-  bucketForDays,
-  displayStatus,
-  statusLabel,
-} from "../src/classification.ts";
+import { ageDays, bucket, bucketForDays, statusLabel } from "../src/classification.ts";
 import type { RepoRecord } from "../src/types.ts";
 
 const now = new Date("2024-06-01T12:00:00Z");
@@ -30,5 +24,4 @@ test("age buckets preserve Python boundaries", () => {
   assert.equal(ageDays(record(-2), now), 0);
   assert.equal(statusLabel(null, false), "Unknown");
   assert.equal(statusLabel(1, true), "Archived");
-  assert.equal(displayStatus({ name: "o/r", url: "x", error: "Timeout" }, now), "Unreachable");
 });

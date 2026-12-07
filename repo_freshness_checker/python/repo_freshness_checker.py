@@ -4,8 +4,8 @@
 Launches the graphical interface by default, or the command-line workflow when
 arguments are supplied. The original launch commands remain valid:
 
-  GUI mode : python repo_freshness_checker.py
-  CLI mode : python repo_freshness_checker.py README.md -o report.md -t ghp_xxx
+  GUI mode : python python/repo_freshness_checker.py
+  CLI mode : python python/repo_freshness_checker.py README.md -o report.md -t ghp_xxx
 """
 
 import sys

@@ -25,17 +25,8 @@ export const STATUS_LABEL: Record<StatusKey, DisplayStatus> = {
   archived: "Archived",
   unknown: "Unknown",
 };
-export const STATUS_ORDER: Record<DisplayStatus, number> = {
-  Stale: 0,
-  Old: 1,
-  Aging: 2,
-  Active: 3,
-  Archived: 4,
-  Unknown: 5,
-  Unreachable: 6,
-};
 
-export function ageDays(record: RepoRecord | Pick<RepoRecord, "date">, now: Date): number | null {
+export function ageDays(record: Pick<RepoRecord, "date">, now: Date): number | null {
   return record.date === null
     ? null
     : Math.max(0, Math.floor((now.getTime() - record.date.getTime()) / DAY_MS));
@@ -58,10 +49,7 @@ export function bucket(
   return days === null ? "unknown" : bucketForDays(days);
 }
 export function statusLabel(days: number | null, archived: boolean): DisplayStatus {
-  return archived ? "Archived" : days === null ? "Unknown" : STATUS_LABEL[bucketForDays(days)];
-}
-export function displayStatus(record: RepoRecord | ErrorRecord, now: Date): DisplayStatus {
-  return "error" in record ? "Unreachable" : STATUS_LABEL[bucket(record, now)];
+  return STATUS_LABEL[archived ? "archived" : days === null ? "unknown" : bucketForDays(days)];
 }
 export function ageString(days: number): string {
   if (days <= 0) return "today";
@@ -96,14 +84,22 @@ export function summarize(
     archived: 0,
     unknown: 0,
   };
-  const dated = results
-    .filter((record) => record.date !== null)
-    .sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
-  for (const record of results) counts[bucket(record, now)] += 1;
+  const dated: RepoRecord[] = [];
+  const ages: number[] = [];
+  let stars = 0;
+  for (const record of results) {
+    const status = bucket(record, now);
+    counts[status] += 1;
+    stars += record.stars;
+    if (record.date) {
+      dated.push(record);
+      ages.push(ageDays(record, now) ?? 0);
+    }
+  }
+  dated.sort((a, b) => (a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
+  ages.sort((a, b) => a - b);
   const live = results.length - counts.archived - counts.unknown;
-  const fresh = dated.filter(
-    (record) => !record.archived && (ageDays(record, now) ?? Infinity) <= YEAR_DAYS,
-  ).length;
+  const fresh = counts.active;
   const ratio = live ? fresh / live : 0;
   const healthLabel: HealthLabel = !live
     ? "No data"
@@ -114,7 +110,6 @@ export function summarize(
         : ratio >= 0.4
           ? "Poor"
           : "Critical";
-  const ages = dated.map((record) => ageDays(record, now) ?? 0).sort((a, b) => a - b);
   const middle = Math.floor(ages.length / 2);
   const medianDays = !ages.length
     ? null
@@ -126,14 +121,13 @@ export function summarize(
     totalOk: results.length,
     totalErr: errors.length,
     total: results.length + errors.length,
-    stars: results.reduce((sum, record) => sum + record.stars, 0),
+    stars,
     oldest: dated[0] ?? null,
     newest: dated.at(-1) ?? null,
     medianDays,
     fresh,
     live,
     ratio,
-    health: healthLabel,
     healthLabel,
     errorKinds: groupErrors(errors),
   };

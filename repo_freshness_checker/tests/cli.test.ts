@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { parseArgs, runCli } from "../src/cli.ts";
 import type { ProcessResult } from "../src/types.ts";
-import { fakeClient, noToken, tempDir } from "./helpers.ts";
+import { fakeClient, tempDir } from "./helpers.ts";
 
 const now = new Date("2024-06-01T12:00:00Z");
 const success: ProcessResult = {
@@ -119,9 +119,11 @@ test("rejects bad tokens, saves valid tokens, and handles empty input", async (t
   await writeFile(empty, "nothing");
   const rejected = fakeClient({
     checkToken: async () => ({
-      ...noToken(),
       ok: false,
       level: "error",
+      login: null,
+      limit: null,
+      remaining: null,
       message: "Token rejected",
     }),
   });
@@ -136,10 +138,11 @@ test("rejects bad tokens, saves valid tokens, and handles empty input", async (t
   let saved = "";
   const accepted = fakeClient({
     checkToken: async () => ({
-      ...noToken(),
       ok: true,
       level: "ok",
       login: "octocat",
+      limit: 5000,
+      remaining: 4999,
       message: "Valid",
     }),
   });

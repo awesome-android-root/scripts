@@ -16,6 +16,14 @@ export async function generateMarkdownReport(
   path: string,
   options: ReportOptions = {},
 ): Promise<void> {
+  await writeFile(path, renderMarkdownReport(results, errors, options), "utf8");
+}
+
+export function renderMarkdownReport(
+  results: readonly RepoRecord[],
+  errors: readonly ErrorRecord[],
+  options: ReportOptions = {},
+): string {
   const now = options.now ?? new Date();
   const ordered = [...results].sort(
     (a, b) =>
@@ -26,7 +34,7 @@ export async function generateMarkdownReport(
   const lines = [
     "# Repository Freshness\n",
     `_${utcMinute(now)} UTC | ${summary.total} repositories checked_\n`,
-    `**${summary.health}** - ${percent(summary.ratio)} of live repos were updated within the past year (${summary.fresh} of ${summary.live}).\n`,
+    `**${summary.healthLabel}** - ${percent(summary.ratio)} of live repos were updated within the past year (${summary.fresh} of ${summary.live}).\n`,
     "| Status | Range | Count | Share |",
     "|:--|:--|--:|--:|",
   ];
@@ -40,7 +48,7 @@ export async function generateMarkdownReport(
   const facts = [`**${formatInteger(summary.stars)}** stars in total`];
   if (summary.oldest?.date)
     facts.push(
-      `oldest push ${ageString(ageDays(summary.oldest as RepoRecord, now) ?? 0)} ago (\`${utcDate(summary.oldest.date)}\`)`,
+      `oldest push ${ageString(ageDays(summary.oldest, now) ?? 0)} ago (\`${utcDate(summary.oldest.date)}\`)`,
     );
   if (summary.medianDays !== null) facts.push(`median age **${ageString(summary.medianDays)}**`);
   if (summary.newest?.date) facts.push(`newest push \`${utcDate(summary.newest.date)}\``);
@@ -52,9 +60,10 @@ export async function generateMarkdownReport(
     "|--:|:--|:--|--:|--:|:--|",
   );
   ordered.forEach((record, index) => {
-    const days = ageDays(record as RepoRecord, now);
+    const days = ageDays(record, now);
+    const date = record.date;
     lines.push(
-      `| ${index + 1} | [${record.name}](${record.url}) | ${days === null ? "n/a" : utcDate(record.date as Date)} | ${days === null ? "-" : ageString(days)} | ${formatInteger(record.stars)} | ${statusLabel(days, record.archived)} |`,
+      `| ${index + 1} | [${record.name}](${record.url}) | ${date === null ? "n/a" : utcDate(date)} | ${days === null ? "-" : ageString(days)} | ${formatInteger(record.stars)} | ${statusLabel(days, record.archived)} |`,
     );
   });
   lines.push("");
@@ -81,5 +90,5 @@ export async function generateMarkdownReport(
     "---",
     `<sub>Repo Freshness Checker v${VERSION} | buckets by age of last push: Active &lt;1 yr | Aging 1-3 yrs | Old 3-5 yrs | Stale &gt;5 yrs | Archived | Unknown</sub>`,
   );
-  await writeFile(path, `${lines.join("\n")}\n`, "utf8");
+  return `${lines.join("\n")}\n`;
 }

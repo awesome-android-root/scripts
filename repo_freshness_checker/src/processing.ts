@@ -27,12 +27,6 @@ export interface ProcessOptions {
   onLog?: (message: string) => void;
   onResult?: (record: RepoRecord | ErrorRecord) => void;
 }
-interface CheckedRepo {
-  owner: string;
-  repo: string;
-  info: RepoInfo;
-}
-
 export async function processRepos(
   repos: readonly RepoPair[],
   options: ProcessOptions,
@@ -63,52 +57,44 @@ export async function processRepos(
   let nextIndex = 0,
     processed = 0;
   const started = performance.now();
-  const checkOne = async (pair: RepoPair): Promise<CheckedRepo | null> => {
+  const checkOne = async (pair: RepoPair): Promise<RepoInfo | null> => {
     for (let attempt = 0; ; attempt += 1) {
       if (signal?.aborted) return null;
       await coordinator.waitUntilReset(options.onLog);
       if (signal?.aborted) return null;
       const info = await client.fetchRepo(pair.owner, pair.repo, signal);
-      coordinator.noteResponse(info.status, info.headers);
-      if (info.ok || (!info.rateLimited && !info.transient) || attempt >= maxRetries) {
-        return {
-          ...pair,
-          info:
-            !info.ok && info.rateLimited && attempt >= maxRetries
-              ? {
-                  ok: false,
-                  error: "Rate-limited (retries exhausted)",
-                  status: info.status,
-                  headers: info.headers,
-                }
-              : info,
-        };
+      coordinator.noteResponse(info.headers);
+      if (info.ok || !info.retry) return info;
+      if (attempt >= maxRetries) {
+        if (info.retry.kind === "rate-limit") info.error = "Rate-limited (retries exhausted)";
+        return info;
       }
-      const wait = info.rateLimited
-        ? rateLimitWait(info.rateLimitKind ?? "rate_limit", info.headers, attempt, now() / 1000)
-        : Math.min(60, 2 ** (attempt + 1));
+      const wait =
+        info.retry.kind === "rate-limit"
+          ? rateLimitWait(info.retry.limit, info.headers, attempt, now() / 1000)
+          : Math.min(60, 2 ** (attempt + 1));
       options.onLog?.(
-        info.rateLimited
+        info.retry.kind === "rate-limit"
           ? `Rate-limited - waiting ${Math.round(wait)}s ...`
           : `${info.error} - retrying in ${Math.round(wait)}s ...`,
       );
-      await coordinator.sleep(wait);
+      await sleeper(wait, signal);
     }
   };
   const worker = async (): Promise<void> => {
     while (!signal?.aborted) {
       const pair = repos[nextIndex++];
       if (!pair) return;
-      let checked: CheckedRepo | null;
+      let info: RepoInfo | null;
       try {
-        checked = await checkOne(pair);
+        info = await checkOne(pair);
       } catch (error) {
         options.onLog?.(
           `Worker error on ${pair.owner}/${pair.repo}: ${error instanceof Error ? error.message : String(error)}`,
         );
         continue;
       }
-      if (!checked) return;
+      if (!info) return;
       processed += 1;
       const rate = processed / Math.max(0.001, (performance.now() - started) / 1000);
       const progress: ProgressInfo = {
@@ -118,15 +104,15 @@ export async function processRepos(
         rate,
       };
       options.onProgress?.(processed, total, progress);
-      const name = `${checked.owner}/${checked.repo}`,
+      const name = `${pair.owner}/${pair.repo}`,
         url = `https://github.com/${name}`;
-      if (checked.info.ok) {
+      if (info.ok) {
         const record: RepoRecord = {
           name,
           url,
-          date: checked.info.pushedAt,
-          archived: checked.info.archived,
-          stars: checked.info.stars,
+          date: info.pushedAt,
+          archived: info.archived,
+          stars: info.stars,
         };
         results.push(record);
         options.onResult?.(record);
@@ -134,7 +120,7 @@ export async function processRepos(
           `[${processed}/${total}] OK ${name}  -  ${record.date?.toISOString().slice(0, 10) ?? "n/a"}${record.archived ? " [ARCHIVED]" : ""}`,
         );
       } else {
-        const record: ErrorRecord = { name, url, error: checked.info.error };
+        const record: ErrorRecord = { name, url, error: info.error };
         errors.push(record);
         options.onResult?.(record);
         options.onLog?.(`[${processed}/${total}] ERROR ${name}  -  ${record.error}`);

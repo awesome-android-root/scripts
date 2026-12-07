@@ -26,8 +26,6 @@ export function fakeClient(overrides: Partial<GitHubClient> = {}): GitHubClient 
       pushedAt: new Date("2024-06-01T00:00:00Z"),
       archived: false,
       stars: 1,
-      description: "",
-      status: 200,
       headers: {},
     }),
     fetchInitial: async () => null,
