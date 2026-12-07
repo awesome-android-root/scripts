@@ -9,19 +9,33 @@ terminal UI.
 > The tool measures the age of a repository's **last push** (`pushed_at`), not
 > necessarily the age of the last commit on the default branch.
 
-## Requirements
+## Setup
 
-- **Bun 1.4.5+** for development, tests, and the source CLI/TUI.
-- **Node.js 26+** also runs the TypeScript sources without a build step.
-- A native Linux, macOS, or Windows binary can be built with **scriptc 0.5.1**.
+### Prerequisites
+
+- **Bun 1.4.5+**
+- **Git**
+- A GitHub token is optional for public repositories, but recommended for more
+  than a handful of checks.
+
+Node.js, Python, and Tk are not required to run the TypeScript implementation.
+The original Python modules and their regression suite remain in the repository
+as a migration reference.
+
+### Install
 
 ```bash
+git clone https://github.com/awesome-android-root/scripts.git
+cd scripts/repo_freshness_checker
 bun install
 ```
 
-No Python or Tk runtime is required by the TypeScript implementation. The
-original Python modules and their regression suite remain in this repository
-as a migration reference.
+Verify the installation:
+
+```bash
+bun run typecheck
+bun test
+```
 
 ## Token
 
@@ -32,27 +46,39 @@ anything longer than a handful of repos.
 The token is validated against the API (`GET /user`) before checking starts, so
 an invalid or revoked token is reported immediately instead of failing once per
 repository. Tokens are stored at `~/.repo-freshness-checker/token` with `0600`
-permissions (created with a safe umask to avoid a TOCTOU window). A token is
-**only** saved after GitHub has confirmed it, and it is **never** written to a
-log or report. You can also use the `GITHUB_TOKEN` environment variable.
+permissions using an exclusively created temporary file and atomic rename.
+A token is **only** saved after GitHub has confirmed it, and it is **never**
+written to a log or report.
 
-## CLI usage
+```bash
+# Use an environment variable
+export GITHUB_TOKEN=<github_token>
+
+# Or validate and save a token for future runs
+bun run start -- README.md --token <github_token> --save-token
+```
+
+Omit `--token` entirely to check public repositories without authentication.
+
+## Use
+
+### CLI
 
 ```bash
 # Baseline: Markdown only
-bun src/main.ts README.md -o report.md -t <github_token>
+bun run start -- README.md -o report.md -t <github_token>
 
 # Several category pages; duplicate repositories are checked once
-bun src/main.ts docs/apps-and-modules/*.md -o report.md -t <github_token>
+bun run start -- docs/apps-and-modules/*.md -o report.md -t <github_token>
 
 # HTML (standalone, sortable, filterable, themeable)
-bun src/main.ts docs/ -o report.html -f html -t <github_token>
+bun run start -- docs/ -o report.html -f html -t <github_token>
 
 # Both formats from one run
-bun src/main.ts docs/ -o report -f both -t <github_token>
+bun run start -- docs/ -o report -f both -t <github_token>
 ```
 
-### Output format rules
+#### Output format rules
 
 | Invocation               | Files produced              |
 | ------------------------ | --------------------------- |
@@ -64,7 +90,7 @@ bun src/main.ts docs/ -o report -f both -t <github_token>
 The extension is derived from the **format**, not blindly from `-o`, so
 `-o report.html -f both` never writes both formats into the same file.
 
-### Options
+#### Options
 
 - Positional `input_file` — one or more files **or** folders (folders are
   expanded to their `.md` files recursively, ignoring hidden directories).
@@ -76,19 +102,19 @@ The extension is derived from the **format**, not blindly from `-o`, so
 - `-w` / `--workers` — concurrent API workers (default **15**; validated to be
   ≥ 1).
 
-### Exit codes
+#### Exit codes
 
 - `0` — completed and at least one repository was checked successfully.
 - `1` — every repository check failed.
 - `2` — token rejected / worker count invalid.
 - `130` — interrupted by `SIGINT` (a partial report is still written).
 
-## Terminal interface
+### Terminal UI
 
 ```bash
+bun run dev
+# Equivalent direct source command:
 bun src/main.ts --tui
-# or simply:
-bun src/main.ts
 ```
 
 The TUI has Dashboard, Token, Input, Output, Results, Logs, and Settings tabs.
@@ -106,7 +132,7 @@ Confirmation dialogs trap focus and default to Cancel.
 The terminal interface needs a real TTY. It is not a desktop/Tk GUI, and
 headless processes should use the CLI.
 
-### Status filters
+#### Status filters
 
 Active, Aging, Old, Stale, **Archived**, **Unknown** and Unreachable. An
 **Unknown** repository is one GitHub reports as reachable but with **no usable
@@ -182,14 +208,63 @@ layer:
   **Cancelled** rather than a success message and the report is marked
   incomplete.
 
+## Build
+
+### Native binary
+
+`scriptc` is installed as a development dependency. Build a host-platform
+executable with:
+
+```bash
+bun run build:native
+./dist/repo-freshness-checker --version
+./dist/repo-freshness-checker README.md -o report.html -f html
+```
+
+The build needs scriptc's supported native toolchain for your platform
+(typically Clang on Linux/macOS and MSVC on Windows). For a fully static Linux
+binary, use:
+
+```bash
+bun run build:native:static
+```
+
+Static linking requires the platform's static C libraries and may not support
+host/user/group lookups.
+
+### Linux with Zig
+
+If Clang is unavailable, Zig can provide the C toolchain. Create an executable
+`zig-cc` wrapper:
+
+```sh
+#!/bin/sh
+if [ "$1" = "-target" ] && [ "$2" = "x86_64-unknown-linux-gnu" ]; then
+  shift 2
+  exec zig cc -target x86_64-linux-gnu "$@"
+fi
+exec zig cc "$@"
+```
+
+Then build with a versioned glibc target:
+
+```bash
+chmod +x zig-cc
+SCRIPTC_LINKER="$PWD/zig-cc" SCRIPTC_TARGET=x86_64-linux-gnu.2.34 bun run build:native
+```
+
+The source configuration in `src/tsconfig.json` keeps the project strict while
+disabling two checks that scriptc 0.5.1 cannot adopt through `extends`; the root
+`tsconfig.json` remains the stricter editor/test configuration.
+
 ## Testing
 
 ```bash
-bun test                    # TypeScript unit, integration, and Python-parity tests
-bun run typecheck           # strict TypeScript, including tests and benchmarks
-bun run coverage            # TypeScript test coverage
-bun run bench -- 10000      # deterministic extraction/classification/worker benchmark
-bun run test:python         # original 84-test Python regression suite
+bun test                # TypeScript unit, integration, and Python-parity tests
+bun run typecheck       # strict TypeScript, including tests and benchmarks
+bun run coverage        # TypeScript test coverage
+bun run bench 10000     # deterministic extraction/classification/worker benchmark
+bun run test:python     # original 84-test Python regression suite
 ```
 
 The TypeScript suite covers classification boundaries, extraction, API response
@@ -197,20 +272,6 @@ and rate-limit handling, bounded processing, cancellation, report safety, CLI
 exit codes, storage permissions, TUI state transitions, rendering at multiple
 terminal sizes, and a frozen Python reference fixture. Tests use fake clients
 and never contact GitHub.
-
-### Native build
-
-```bash
-bun run build:native
-dist/repo-freshness-checker --version
-```
-
-The build needs scriptc's supported native toolchain. With Zig, set
-`SCRIPTC_LINKER` to a wrapper that invokes `zig cc` and use a versioned target
-(for example `SCRIPTC_TARGET=x86_64-linux-gnu.2.34`). The source configuration in
-`src/tsconfig.json` keeps the project strict while disabling two checks that
-scriptc 0.5.1 cannot adopt through `extends`; the root `tsconfig.json` remains
-the stricter editor/test configuration.
 
 ## Limitations
 
