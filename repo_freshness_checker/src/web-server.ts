@@ -115,7 +115,7 @@ function parseRunRequest(value: unknown): RunRequest {
   if (!isRecord(value) || !Array.isArray(value.input) || !value.input.length)
     throw new Error("Choose at least one Markdown file.");
   if (value.input.length > MAX_INPUT_FILES)
-    throw new Error(`Choose no more than ${MAX_INPUT_FILES.toLocaleString()} Markdown files.`);
+    throw new Error(`Choose no more than ${String(MAX_INPUT_FILES)} Markdown files.`);
   const input = value.input.map((entry, index): WebInputFile => {
     if (
       !isRecord(entry) ||
