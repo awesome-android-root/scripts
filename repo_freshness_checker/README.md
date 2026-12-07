@@ -238,6 +238,22 @@ bun run build:native
 ./dist/repo-freshness-checker README.md -o report.html -f html
 ```
 
+Keep the executable and `dist/icudt78l.dat` together when running or
+distributing it; scriptc needs the ICU data file for `Intl` support.
+`dist/main.ll` is intermediate LLVM IR and is not needed at runtime.
+
+On Linux, install it for your user so it is available as a command:
+
+```bash
+install -Dm755 dist/repo-freshness-checker \
+  "$HOME/.local/bin/repo-freshness-checker"
+install -Dm644 dist/icudt78l.dat "$HOME/.local/bin/icudt78l.dat"
+```
+
+Keep `~/.local/bin` on your `PATH`. To install it for all users instead, put
+both files in `/usr/local/bin` with the same permissions (this requires
+administrator access).
+
 The build needs scriptc's supported native toolchain for your platform
 (typically Clang on Linux/macOS and MSVC on Windows). For a fully static Linux
 binary, use:
