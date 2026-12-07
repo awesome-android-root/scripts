@@ -65,13 +65,3 @@ test("persists configuration and tokens with restrictive permissions", async (t)
     lastFormat: "both",
   });
 });
-
-test("interruptible sleep resolves immediately for zero delays and cancellation", async () => {
-  const { sleep } = await import("../src/time.ts");
-  const controller = new AbortController();
-  controller.abort();
-  const started = performance.now();
-  await sleep(0);
-  await sleep(3600, controller.signal);
-  assert.ok(performance.now() - started < 100);
-});

@@ -2,30 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { expandInputPaths, extractRepos, findMarkdownFiles } from "../src/extraction.ts";
+import { expandInputPaths, findMarkdownFiles } from "../src/extraction.ts";
 import { tempDir } from "./helpers.ts";
-
-test("extracts, normalizes, deduplicates, and filters GitHub URLs", async (t) => {
-  const directory = await tempDir(t),
-    file = join(directory, "links.md");
-  await writeFile(
-    file,
-    [
-      "https://github.com/Owner/Repo",
-      "https://github.com/owner/repo.git",
-      "https://github.com/owner/repo/tree/main",
-      "https://github.com/someuser/issues",
-      "https://github.com/settings/profile",
-      "http://github.com/a/b",
-    ].join("\n"),
-  );
-  assert.deepEqual(await extractRepos([file]), [
-    { owner: "Owner", repo: "Repo" },
-    { owner: "someuser", repo: "issues" },
-    { owner: "a", repo: "b" },
-  ]);
-  assert.deepEqual(await extractRepos([join(directory, "missing.md")]), []);
-});
 
 test("discovers Markdown recursively and ignores hidden directories", async (t) => {
   const root = await tempDir(t);

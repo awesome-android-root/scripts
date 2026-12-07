@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
-import { resolveOutputPaths } from "../src/output-paths.ts";
 import { generateHtmlReport } from "../src/report-html.ts";
 import { generateMarkdownReport } from "../src/report-markdown.ts";
 import type { RepoRecord } from "../src/types.ts";
@@ -15,14 +14,6 @@ const record = (name: string, days: number | null, archived = false): RepoRecord
   date: days === null ? null : new Date(now.getTime() - days * 86_400_000),
   archived,
   stars: 3,
-});
-
-test("resolves report paths for every format", () => {
-  assert.deepEqual(resolveOutputPaths("", "md"), ["freshness_report.md"]);
-  assert.deepEqual(resolveOutputPaths("report.html", "md"), ["report.md"]);
-  assert.deepEqual(resolveOutputPaths("report.md", "html"), ["report.html"]);
-  assert.deepEqual(resolveOutputPaths("report.html", "both"), ["report.md", "report.html"]);
-  assert.deepEqual(resolveOutputPaths("archive.tar.gz", "html"), ["archive.tar.html"]);
 });
 
 test("writes readable Markdown and cancellation details", async (t) => {

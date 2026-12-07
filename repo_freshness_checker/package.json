@@ -5,18 +5,18 @@
   "description": "Native terminal GitHub repository freshness checker",
   "type": "module",
   "scripts": {
-    "dev": "node --experimental-strip-types src/main.ts --tui",
-    "start": "node --experimental-strip-types src/main.ts",
-    "typecheck": "tsc --noEmit",
+    "dev": "bun src/main.ts --tui",
+    "start": "bun src/main.ts",
+    "typecheck": "bun x tsc --noEmit",
     "test": "bun test",
-    "test:python": "python -m unittest discover -s tests -p 'test_*.py'",
+    "test:python": "python3 -m unittest discover -s tests -p 'test_*.py'",
     "coverage": "bun test --coverage",
-    "format": "oxfmt",
-    "format:check": "oxfmt --check",
-    "coverage:native": "scriptc coverage src/main.ts --coverage=reached",
-    "build:native": "scriptc build src/main.ts -o dist/repo-freshness-checker",
-    "build:native:static": "scriptc build src/main.ts -o dist/repo-freshness-checker --static",
-    "bench": "node --experimental-strip-types benchmarks/bench.ts"
+    "format": "bun x oxfmt",
+    "format:check": "bun x oxfmt --check",
+    "coverage:native": "bun x scriptc coverage src/main.ts --coverage=full",
+    "build:native": "bun x scriptc build src/main.ts -o dist/repo-freshness-checker",
+    "build:native:static": "bun x scriptc build src/main.ts -o dist/repo-freshness-checker --static",
+    "bench": "bun benchmarks/bench.ts"
   },
   "dependencies": {
     "tui": "0.3.0"
