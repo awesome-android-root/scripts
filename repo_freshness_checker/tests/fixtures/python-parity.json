@@ -1,0 +1,243 @@
+{
+  "now": "2024-06-01T12:00:00Z",
+  "records": [
+    {
+      "name": "o/active",
+      "url": "https://github.com/o/active",
+      "date": "2024-06-01T12:00:00+00:00",
+      "archived": false,
+      "stars": 10
+    },
+    {
+      "name": "o/aging",
+      "url": "https://github.com/o/aging",
+      "date": "2023-06-01T12:00:00+00:00",
+      "archived": false,
+      "stars": 20
+    },
+    {
+      "name": "o/old",
+      "url": "https://github.com/o/old",
+      "date": "2021-06-01T12:00:00+00:00",
+      "archived": false,
+      "stars": 30
+    },
+    {
+      "name": "o/stale",
+      "url": "https://github.com/o/stale",
+      "date": "2019-06-02T12:00:00+00:00",
+      "archived": false,
+      "stars": 40
+    },
+    {
+      "name": "o/archived",
+      "url": "https://github.com/o/archived",
+      "date": "2024-05-22T12:00:00+00:00",
+      "archived": true,
+      "stars": 50
+    },
+    {
+      "name": "o/unknown",
+      "url": "https://github.com/o/unknown",
+      "date": null,
+      "archived": false,
+      "stars": 60
+    },
+    {
+      "name": "o/future",
+      "url": "https://github.com/o/future",
+      "date": "2024-06-03T12:00:00+00:00",
+      "archived": false,
+      "stars": 70
+    }
+  ],
+  "errors": [
+    {
+      "name": "o/timeout",
+      "url": "https://github.com/o/timeout",
+      "error": "Timeout"
+    },
+    {
+      "name": "o/missing",
+      "url": "https://github.com/o/missing",
+      "error": "Not found (deleted / private)"
+    },
+    {
+      "name": "o/timeout2",
+      "url": "https://github.com/o/timeout2",
+      "error": "Timeout"
+    }
+  ],
+  "summary": {
+    "counts": {
+      "active": 2,
+      "aging": 1,
+      "old": 1,
+      "stale": 1,
+      "archived": 1,
+      "unknown": 1
+    },
+    "total_ok": 7,
+    "total_err": 3,
+    "total": 10,
+    "stars": 280,
+    "oldest": {
+      "name": "o/stale",
+      "url": "https://github.com/o/stale",
+      "date": "2019-06-02T12:00:00+00:00",
+      "archived": false,
+      "stars": 40
+    },
+    "newest": {
+      "name": "o/future",
+      "url": "https://github.com/o/future",
+      "date": "2024-06-03T12:00:00+00:00",
+      "archived": false,
+      "stars": 70
+    },
+    "median_days": 188,
+    "fresh": 2,
+    "live": 5,
+    "ratio": 0.4,
+    "health": "🟠 Poor",
+    "health_emoji": "🟠",
+    "health_label": "Poor",
+    "error_kinds": {
+      "Timeout": 2,
+      "Not found (deleted / private)": 1
+    }
+  },
+  "markdown": "# 📊 Repository Freshness\n\n_2024-06-01 12:00 UTC · 10 repositories checked_\n\n**🟠 Poor** — 40% of live repos were updated within the past year (2 of 5).\n\n| Status | Range | Count | Share |\n|:--|:--|--:|--:|\n| 🟢 Active | < 1 yr | 2 | 28.6% |\n| 🟡 Aging | 1-3 yrs | 1 | 14.3% |\n| 🟠 Old | 3-5 yrs | 1 | 14.3% |\n| 🔴 Stale | 5+ yrs | 1 | 14.3% |\n| 📦 Archived | read-only | 1 | 14.3% |\n| ❓ Unknown | no push date | 1 | 14.3% |\n| **Total reachable** | | **7** | |\n| ⚠️ Unreachable | 404 / 403 / network | 3 | |\n\n⭐ **280** stars in total · oldest push 5y ago (`2019-06-02`) · median age **6m** · newest push `2024-06-03`\n\n## Repositories\n\nOldest first. 7 of 10 reachable.\n\n| # | Repository | Last push | Age | ⭐ | Status |\n|--:|:--|:--|--:|--:|:--|\n| 1 | [o/unknown](https://github.com/o/unknown) | n/a | – | 60 | ❓ Unknown |\n| 2 | [o/stale](https://github.com/o/stale) | 2019-06-02 | 5y | 40 | 🔴 Stale |\n| 3 | [o/old](https://github.com/o/old) | 2021-06-01 | 3y | 30 | 🟠 Old |\n| 4 | [o/aging](https://github.com/o/aging) | 2023-06-01 | 1y | 20 | 🟡 Aging |\n| 5 | [o/archived](https://github.com/o/archived) | 2024-05-22 | 10d | 50 | 📦 Archived |\n| 6 | [o/active](https://github.com/o/active) | 2024-06-01 | today | 10 | 🟢 Active |\n| 7 | [o/future](https://github.com/o/future) | 2024-06-03 | today | 70 | 🟢 Active |\n\n## Unreachable\n\n3 of 10 repositories could not be checked — 2× Timeout, 1× Not found (deleted / private).\n\n| # | Repository | Error |\n|--:|:--|:--|\n| 1 | [o/timeout](https://github.com/o/timeout) | Timeout |\n| 2 | [o/missing](https://github.com/o/missing) | Not found (deleted / private) |\n| 3 | [o/timeout2](https://github.com/o/timeout2) | Timeout |\n\n> ⚠️ **Incomplete report** — the run was cancelled after 10 of 12 repositories were checked.\n\n---\n<sub>Repo Freshness Checker v2.5.0 · buckets by age of last push: 🟢 &lt;1 yr · 🟡 1-3 yrs · 🟠 3-5 yrs · 🔴 &gt;5 yrs · 📦 archived · ❓ unknown</sub>\n",
+  "html_rows": [
+    {
+      "num": 1,
+      "name": "o/unknown",
+      "url": "https://github.com/o/unknown",
+      "date": "",
+      "age": "–",
+      "days": -1,
+      "stars": 60,
+      "bucket": "unknown",
+      "label": "❓ Unknown",
+      "error": ""
+    },
+    {
+      "num": 2,
+      "name": "o/stale",
+      "url": "https://github.com/o/stale",
+      "date": "2019-06-02",
+      "age": "5y",
+      "days": 1826,
+      "stars": 40,
+      "bucket": "stale",
+      "label": "🔴 Stale",
+      "error": ""
+    },
+    {
+      "num": 3,
+      "name": "o/old",
+      "url": "https://github.com/o/old",
+      "date": "2021-06-01",
+      "age": "3y",
+      "days": 1096,
+      "stars": 30,
+      "bucket": "old",
+      "label": "🟠 Old",
+      "error": ""
+    },
+    {
+      "num": 4,
+      "name": "o/aging",
+      "url": "https://github.com/o/aging",
+      "date": "2023-06-01",
+      "age": "1y",
+      "days": 366,
+      "stars": 20,
+      "bucket": "aging",
+      "label": "🟡 Aging",
+      "error": ""
+    },
+    {
+      "num": 5,
+      "name": "o/archived",
+      "url": "https://github.com/o/archived",
+      "date": "2024-05-22",
+      "age": "10d",
+      "days": 10,
+      "stars": 50,
+      "bucket": "archived",
+      "label": "📦 Archived",
+      "error": ""
+    },
+    {
+      "num": 6,
+      "name": "o/active",
+      "url": "https://github.com/o/active",
+      "date": "2024-06-01",
+      "age": "today",
+      "days": 0,
+      "stars": 10,
+      "bucket": "active",
+      "label": "🟢 Active",
+      "error": ""
+    },
+    {
+      "num": 7,
+      "name": "o/future",
+      "url": "https://github.com/o/future",
+      "date": "2024-06-03",
+      "age": "today",
+      "days": 0,
+      "stars": 70,
+      "bucket": "active",
+      "label": "🟢 Active",
+      "error": ""
+    },
+    {
+      "num": 8,
+      "name": "o/timeout",
+      "url": "https://github.com/o/timeout",
+      "date": "",
+      "age": "–",
+      "days": -1,
+      "stars": 0,
+      "bucket": "unreachable",
+      "label": "Unreachable",
+      "error": "Timeout"
+    },
+    {
+      "num": 9,
+      "name": "o/missing",
+      "url": "https://github.com/o/missing",
+      "date": "",
+      "age": "–",
+      "days": -1,
+      "stars": 0,
+      "bucket": "unreachable",
+      "label": "Unreachable",
+      "error": "Not found (deleted / private)"
+    },
+    {
+      "num": 10,
+      "name": "o/timeout2",
+      "url": "https://github.com/o/timeout2",
+      "date": "",
+      "age": "–",
+      "days": -1,
+      "stars": 0,
+      "bucket": "unreachable",
+      "label": "Unreachable",
+      "error": "Timeout"
+    }
+  ],
+  "extracted": [
+    ["Owner", "Repo"],
+    ["someuser", "issues"],
+    ["a", "b"]
+  ],
+  "output_paths": {
+    "default": ["freshness_report.md"],
+    "both": ["report.md", "report.html"],
+    "html": ["archive.tar.html"]
+  }
+}

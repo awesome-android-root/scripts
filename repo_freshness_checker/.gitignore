@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.scriptc/
+.poc/
+coverage/
+*.log
+.DS_Store
+# Generated reports and Python bytecode
+/freshness_report.*
+/report.md
+/report.html
+/__pycache__/
+/tests/__pycache__/
+**/__pycache__/
+/.arena-native
+/main.ll
+/poc.ll

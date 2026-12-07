@@ -1,0 +1,39 @@
+{
+  "name": "repo-freshness-checker",
+  "version": "2.5.0",
+  "private": true,
+  "description": "Native terminal GitHub repository freshness checker",
+  "type": "module",
+  "scripts": {
+    "dev": "node --experimental-strip-types src/main.ts --tui",
+    "start": "node --experimental-strip-types src/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test",
+    "test:python": "python -m unittest discover -s tests -p 'test_*.py'",
+    "coverage": "bun test --coverage",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "coverage:native": "scriptc coverage src/main.ts --coverage=reached",
+    "build:native": "scriptc build src/main.ts -o dist/repo-freshness-checker",
+    "build:native:static": "scriptc build src/main.ts -o dist/repo-freshness-checker --static",
+    "bench": "node --experimental-strip-types benchmarks/bench.ts"
+  },
+  "dependencies": {
+    "tui": "0.3.0"
+  },
+  "devDependencies": {
+    "@scriptc/types": "0.5.1",
+    "@types/node": "26.6.11",
+    "oxfmt": "0.81.0",
+    "scriptc": "0.5.1",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "bun": ">=1.4.5",
+    "node": ">=26.0.0"
+  },
+  "packageManager": "bun@1.4.5",
+  "trustedDependencies": [
+    "scriptc"
+  ]
+}
