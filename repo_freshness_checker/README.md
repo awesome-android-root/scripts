@@ -3,29 +3,39 @@
 Checks GitHub repositories listed in Markdown files for their **last-push
 freshness** via the GitHub REST API and produces a sorted Markdown and/or
 standalone HTML report with health scores, star totals and freshness metrics.
-Runs in parallel for speed and offers both a command-line interface and a
-desktop GUI.
+Runs concurrently for speed and offers both a command-line interface and a
+terminal UI.
 
 > The tool measures the age of a repository's **last push** (`pushed_at`), not
 > necessarily the age of the last commit on the default branch.
 
-## Requirements
+## Setup
 
-- Python **3.10+**
-- One third-party dependency: **`requests`**
+### Prerequisites
+
+- **Bun 1.4.5+**
+- **Git**
+- A GitHub token is optional for public repositories, but recommended for more
+  than a handful of checks.
+
+Node.js, Python, and Tk are not required to run the TypeScript implementation.
+The original Python modules and their regression suite remain in the repository
+as a migration reference.
+
+### Install
 
 ```bash
-pip install -r requirements.txt
+git clone https://github.com/awesome-android-root/scripts.git
+cd scripts/repo_freshness_checker
+bun install
 ```
 
-The **GUI** additionally needs Tk:
+Verify the installation:
 
-- Debian/Ubuntu: `sudo apt install python3-tk`
-- Arch: `sudo pacman -S tk`
-- macOS: `brew install python-tk`
-- Windows: ships with the official Python installer
-
-The **CLI** works without Tk.
+```bash
+bun run typecheck
+bun test
+```
 
 ## Token
 
@@ -36,39 +46,51 @@ anything longer than a handful of repos.
 The token is validated against the API (`GET /user`) before checking starts, so
 an invalid or revoked token is reported immediately instead of failing once per
 repository. Tokens are stored at `~/.repo-freshness-checker/token` with `0600`
-permissions (created with a safe umask to avoid a TOCTOU window). A token is
-**only** saved after GitHub has confirmed it, and it is **never** written to a
-log or report. You can also use the `GITHUB_TOKEN` environment variable.
+permissions using an exclusively created temporary file and atomic rename.
+A token is **only** saved after GitHub has confirmed it, and it is **never**
+written to a log or report.
 
-## CLI usage
+```bash
+# Use an environment variable
+export GITHUB_TOKEN=<github_token>
+
+# Or validate and save a token for future runs
+bun run start -- README.md --token <github_token> --save-token
+```
+
+Omit `--token` entirely to check public repositories without authentication.
+
+## Use
+
+### CLI
 
 ```bash
 # Baseline: Markdown only
-python repo_freshness_checker.py README.md -o report.md -t <github_token>
+bun run start -- README.md -o report.md -t <github_token>
 
 # Several category pages; duplicate repositories are checked once
-python repo_freshness_checker.py docs/apps-and-modules/*.md -o report.md -t <github_token>
+bun run start -- docs/apps-and-modules/*.md -o report.md -t <github_token>
 
 # HTML (standalone, sortable, filterable, themeable)
-python repo_freshness_checker.py docs/ -o report.html -f html -t <github_token>
+bun run start -- docs/ -o report.html -f html -t <github_token>
 
 # Both formats from one run
-python repo_freshness_checker.py docs/ -o report -f both -t <github_token>
+bun run start -- docs/ -o report -f both -t <github_token>
 ```
 
-### Output format rules
+#### Output format rules
 
-| Invocation | Files produced |
-|---|---|
-| `-o report.md -f md` | `report.md` |
-| `-o report.html -f html` | `report.html` |
-| `-o report.md -f both` | `report.md` + `report.html` |
+| Invocation               | Files produced              |
+| ------------------------ | --------------------------- |
+| `-o report.md -f md`     | `report.md`                 |
+| `-o report.html -f html` | `report.html`               |
+| `-o report.md -f both`   | `report.md` + `report.html` |
 | `-o report.html -f both` | `report.md` + `report.html` |
 
 The extension is derived from the **format**, not blindly from `-o`, so
 `-o report.html -f both` never writes both formats into the same file.
 
-### Options
+#### Options
 
 - Positional `input_file` — one or more files **or** folders (folders are
   expanded to their `.md` files recursively, ignoring hidden directories).
@@ -80,34 +102,37 @@ The extension is derived from the **format**, not blindly from `-o`, so
 - `-w` / `--workers` — concurrent API workers (default **15**; validated to be
   ≥ 1).
 
-### Exit codes
+#### Exit codes
 
 - `0` — completed and at least one repository was checked successfully.
 - `1` — every repository check failed.
 - `2` — token rejected / worker count invalid.
 - `130` — interrupted by `SIGINT` (a partial report is still written).
 
-## GUI usage
+### Terminal UI
 
 ```bash
-python repo_freshness_checker.py
+bun run dev
+# Equivalent direct source command:
+bun src/main.ts --tui
 ```
 
-A folder or file picker reads all `.md` files (recursively, hidden dirs
-ignored) and de-duplicates repositories across them. You can also paste or type
-a path directly — directories are expanded the same way.
+The TUI has Dashboard, Token, Input, Output, Results, Logs, and Settings tabs.
+It reads the same Markdown files, checks repositories with bounded concurrency,
+shows results as they arrive, and writes the same reports as the CLI. Token
+values are masked by default; a deliberate reveal action displays the draft.
+Destructive actions require confirmation.
 
-Results appear in the table as they are checked; the worker threads push events
-to a thread-safe queue that the UI drains in batches (~60 ms), so the table is
-updated incrementally rather than rebuilt on every result. The table is
-sortable by clicking any heading and can be narrowed with the search box and the
-status dropdown. Double-click a row (or press `Enter`) opens that repository on
-GitHub; `Ctrl+C` copies the selected repository name.
+Shortcuts: `Ctrl+R` start · `Ctrl+X`/`Ctrl+C` stop · `Ctrl+Q` quit ·
+`Alt+1`–`Alt+7` switch tabs · `Ctrl+O` input · `Ctrl+S` save token ·
+`Ctrl+F` or `/` search · `F` cycle the result status filter · `Enter` open the
+selected repository · `Ctrl+Y` copy its URL · `Esc` return to Dashboard.
+Confirmation dialogs trap focus and default to Cancel.
 
-Shortcuts: `Ctrl+O` choose folder · `Ctrl+S` save token · `Ctrl+F` focus search
-· `Ctrl+Return` start · `Esc` cancel · `Ctrl+C` copy selected.
+The terminal interface needs a real TTY. It is not a desktop/Tk GUI, and
+headless processes should use the CLI.
 
-### Status filters
+#### Status filters
 
 Active, Aging, Old, Stale, **Archived**, **Unknown** and Unreachable. An
 **Unknown** repository is one GitHub reports as reachable but with **no usable
@@ -116,14 +141,14 @@ and is excluded from the health-score denominator.
 
 ## Freshness classification
 
-| Status | Last push age |
-|---|---|
-| 🟢 Active | ≤ 365 days |
-| 🟡 Aging | > 365 and ≤ 3 × 365 days |
-| 🟠 Old | > 3 × 365 and ≤ 5 × 365 days |
-| 🔴 Stale | > 5 × 365 days |
+| Status      | Last push age                 |
+| ----------- | ----------------------------- |
+| 🟢 Active   | ≤ 365 days                    |
+| 🟡 Aging    | > 365 and ≤ 3 × 365 days      |
+| 🟠 Old      | > 3 × 365 and ≤ 5 × 365 days  |
+| 🔴 Stale    | > 5 × 365 days                |
 | 📦 Archived | explicitly archived by GitHub |
-| ❓ Unknown | reachable but no `pushed_at` |
+| ❓ Unknown  | reachable but no `pushed_at`  |
 
 A missing timestamp is **not** interpreted as inactivity or archival.
 
@@ -154,58 +179,104 @@ Standalone, dependency-free, works from `file://`:
 
 ## Architecture
 
-The single-file historical script is now an entry point that dispatches to
-focused, dependency-free modules:
+Strict TypeScript is split into focused modules without a framework or service
+layer:
 
-- `constants.py` — configuration values.
-- `tokens.py` — token storage, loading and GitHub-backed verification.
-- `extraction.py` — Markdown discovery and GitHub URL extraction.
-- `classify.py` — status buckets, health scores and summary statistics (single
-  source of truth for thresholds).
-- `github_api.py` — per-thread sessions, rate-limit coordinator, response
-  classification and retries.
-- `processing.py` — bounded concurrent submission, cancellation, retries.
-- `outputs.py` — output-path resolution shared by CLI and GUI.
-- `report_md.py` / `report_html.py` — report generation.
-- `cli.py` / `gui.py` — command-line and Tkinter interfaces.
+- `src/classification.ts` — age buckets, health scores, and summary statistics.
+- `src/extraction.ts` — Markdown discovery, GitHub URL parsing, deduplication.
+- `src/github.ts` — fetch client, response classification, and interruptible
+  rate-limit coordination.
+- `src/processing.ts` — bounded concurrent workers, retries, and cancellation.
+- `src/report-markdown.ts` / `src/report-html.ts` — report generation.
+- `src/cli.ts` / `src/tui-model.ts` / `src/tui-view.ts` — CLI and terminal UI.
+- `src/storage.ts` / `src/preferences.ts` / `src/tokens.ts` — safe local storage.
 
 ### Concurrency & rate limits
 
-- Each worker thread owns a persistent `requests.Session` (connection reuse, no
-  shared mutable session state).
-- A `RateLimitCoordinator` tracks rate-limit state from response headers and
-  **never holds its lock during network I/O or sleeps**; cooldowns are
-  interruptible by cancellation.
+- A fixed pool of async workers reuses the native fetch stack; at most the
+  configured number of checks run concurrently.
+- A `RateLimitCoordinator` tracks rate-limit state from response headers;
+  cooldowns are interruptible by cancellation.
 - Primary (`403` / remaining `0`, `429`) and secondary (`Retry-After`,
   exponential back-off) limits are distinguished from ordinary permission errors
   (`401`, `403` without rate-limit signals, `404`, `451`), which are **not**
   retried.
-- Submission is **bounded** to ~`2 × workers` in-flight futures; new tasks are
-  submitted as earlier ones complete, keeping memory flat for large lists.
-- Cancellation stops scheduling immediately, cancels pending futures, lets
-  in-flight requests finish/timeout safely, and **preserves every completed
-  result**; the GUI shows **Cancelled** rather than a success message and the
-  report is marked incomplete.
+- Each worker takes the next repository from a shared index, keeping the number
+  of in-flight checks and scheduling memory bounded for large lists.
+- Cancellation stops scheduling immediately, aborts in-flight fetches and
+  cooldowns, and **preserves every completed result**; the TUI shows
+  **Cancelled** rather than a success message and the report is marked
+  incomplete.
+
+## Build
+
+### Native binary
+
+`scriptc` is installed as a development dependency. Build a host-platform
+executable with:
+
+```bash
+bun run build:native
+./dist/repo-freshness-checker --version
+./dist/repo-freshness-checker README.md -o report.html -f html
+```
+
+The build needs scriptc's supported native toolchain for your platform
+(typically Clang on Linux/macOS and MSVC on Windows). For a fully static Linux
+binary, use:
+
+```bash
+bun run build:native:static
+```
+
+Static linking requires the platform's static C libraries and may not support
+host/user/group lookups.
+
+### Linux with Zig
+
+If Clang is unavailable, Zig can provide the C toolchain. Create an executable
+`zig-cc` wrapper:
+
+```sh
+#!/bin/sh
+if [ "$1" = "-target" ] && [ "$2" = "x86_64-unknown-linux-gnu" ]; then
+  shift 2
+  exec zig cc -target x86_64-linux-gnu "$@"
+fi
+exec zig cc "$@"
+```
+
+Then build with a versioned glibc target:
+
+```bash
+chmod +x zig-cc
+SCRIPTC_LINKER="$PWD/zig-cc" SCRIPTC_TARGET=x86_64-linux-gnu.2.34 bun run build:native
+```
+
+The source configuration in `src/tsconfig.json` keeps the project strict while
+disabling two checks that scriptc 0.5.1 cannot adopt through `extends`; the root
+`tsconfig.json` remains the stricter editor/test configuration.
 
 ## Testing
 
-A standard-library `unittest` suite (no pytest, no network) lives in `tests/`:
-
 ```bash
-python -m unittest discover -s tests -p "test_*.py"
+bun test                # TypeScript unit, integration, and Python-parity tests
+bun run typecheck       # strict TypeScript, including tests and benchmarks
+bun run coverage        # TypeScript test coverage
+bun run bench 10000     # deterministic extraction/classification/worker benchmark
+bun run test:python     # original 84-test Python regression suite
 ```
 
-It covers URL extraction, freshness/health classification boundaries, API
-response parsing and retry decisions, bounded submission, cancellation
-(regular and during rate-limit waits), report generation (including safe
-rendering of malicious-looking names) and CLI output-format/exit-code
-behaviour.
+The TypeScript suite covers classification boundaries, extraction, API response
+and rate-limit handling, bounded processing, cancellation, report safety, CLI
+exit codes, storage permissions, TUI state transitions, rendering at multiple
+terminal sizes, and a frozen Python reference fixture. Tests use fake clients
+and never contact GitHub.
 
 ## Limitations
 
-- The GUI requires Tk; it cannot run in a headless environment without a display
-  server.
-- Drag-and-drop is only available where TkDnD is installed; otherwise paste a
-  path or use the folder/file picker (standard Tk has no native drag-and-drop).
+- The TUI requires a TTY; use the CLI for pipes and headless jobs.
+- Native builds currently target the host platform; no cross-compiled release
+  matrix is provided.
 - GitHub's undocumented secondary-limit behaviour can only be approximated from
   response headers; the tool follows GitHub's documented handling rules.
