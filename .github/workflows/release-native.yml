@@ -2,24 +2,18 @@ name: Release native binary
 
 on:
   workflow_dispatch:
-    inputs:
-      release_tag:
-        description: "Release tag matching the package version, e.g. v2.5.0"
-        required: true
-        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: native-release-${{ inputs.release_tag }}
+  group: native-release
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      RELEASE_TAG: ${{ inputs.release_tag }}
       SCRIPTC_CACHE_DIR: ${{ github.workspace }}/repo_freshness_checker/.scriptc
     steps:
       - uses: actions/checkout@v4
@@ -46,14 +40,26 @@ jobs:
         working-directory: repo_freshness_checker
         run: bun install --frozen-lockfile
 
-      - name: Validate release tag
-        working-directory: repo_freshness_checker
+      - name: Select release tag
+        id: release-version
         run: |
-          VERSION="$(jq -r .version package.json)"
-          if [[ "$RELEASE_TAG" != "v$VERSION" ]]; then
-            echo "Release tag must be v$VERSION (received: $RELEASE_TAG)." >&2
-            exit 1
-          fi
+          RELEASE_DATE="$(date -u +%Y.%m.%d)"
+          NEXT_NUMBER="$(
+            git ls-remote --refs origin "refs/tags/${RELEASE_DATE}-*" |
+              awk -v prefix="${RELEASE_DATE}-" '
+                {
+                  tag = $2
+                  sub(/^refs\/tags\//, "", tag)
+                  if (index(tag, prefix) != 1) next
+                  number = substr(tag, length(prefix) + 1)
+                  if (number ~ /^[0-9]+$/ && number + 0 > max) max = number + 0
+                }
+                END { print max + 1 }
+              '
+          )"
+          RELEASE_TAG="${RELEASE_DATE}-${NEXT_NUMBER}"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "Release tag: $RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Typecheck and test
         working-directory: repo_freshness_checker
@@ -74,6 +80,7 @@ jobs:
         working-directory: repo_freshness_checker
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
         run: |
           gh release create "$RELEASE_TAG" \
             release/repo-freshness-checker-linux-x86_64 \

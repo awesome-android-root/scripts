@@ -264,11 +264,12 @@ bun run build:native:static
 
 ### Manual GitHub release
 
-From the repository's **Actions** tab, run [Release native binary](../.github/workflows/release-native.yml)
-and enter a release tag matching `repo_freshness_checker/package.json` (for
-example, `v2.5.0`). The workflow tests and builds on `ubuntu-latest`, then
-publishes the Linux x86_64 executable and its `SHA256SUMS` file. Bun
-dependencies and scriptc's build cache are restored between runs.
+From the repository's **Actions** tab, run [Release native binary](../.github/workflows/release-native.yml).
+The workflow automatically creates a UTC release tag in `YYYY.MM.DD-N` format,
+incrementing `N` after the highest existing tag for that date (for example,
+`2026.12.08-1`). It tests and builds on `ubuntu-latest`, then publishes the
+Linux x86_64 executable and its `SHA256SUMS` file. Bun dependencies and
+scriptc's build cache are restored between runs.
 
 Static linking requires the platform's static C libraries and may not support
 host/user/group lookups.
