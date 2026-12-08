@@ -63,11 +63,10 @@ export function ageString(days: number): string {
 }
 export function groupErrors(errors: readonly ErrorRecord[]): Record<string, number> {
   const counts = new Map<string, number>();
-  for (const error of errors)
-    counts.set(
-      error.error || "Unknown error",
-      (counts.get(error.error || "Unknown error") ?? 0) + 1,
-    );
+  for (const error of errors) {
+    const key = error.error || "Unknown error";
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
   return Object.fromEntries([...counts].sort(([a, ac], [b, bc]) => bc - ac || a.localeCompare(b)));
 }
 

@@ -32,8 +32,6 @@ const client: GitHubClient = {
       pushedAt: now,
       archived: false,
       stars: 1,
-      description: "",
-      status: 200,
       headers: {},
     };
   },

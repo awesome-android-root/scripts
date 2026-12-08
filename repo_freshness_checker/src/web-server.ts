@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import {
   createServer,
   type IncomingMessage,
-  type Server,
   type ServerResponse,
 } from "node:http";
 import { DEFAULT_CONFIG_PATHS, MAX_WORKERS, MIN_WORKERS } from "./constants.ts";
-import { parseRepos } from "./extraction.ts";
+import { errorMessage } from "./errors.ts";
+import { dedupeRepos, parseRepos } from "./extraction.ts";
 import { loadGuiConfig, saveGuiConfig } from "./preferences.ts";
 import { processRepos } from "./processing.ts";
 import { renderReports, type RenderedReport } from "./report-writer.ts";
@@ -145,7 +145,7 @@ function apiQuota(info: TokenInfo): ApiQuota {
 
 function tokenIdentityError(error: unknown, token: string): WebIdentity {
   if (!token) return { kind: "signed-out" };
-  const detail = error instanceof Error ? error.message : String(error);
+  const detail = errorMessage(error);
   return {
     kind: "unverified",
     message: `Unable to verify saved token: ${detail.replaceAll(token, "***")}`,
@@ -207,32 +207,21 @@ function parseRunRequest(value: unknown): RunRequest {
   };
 }
 
-function readJson(request: IncomingMessage): Promise<unknown> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = [];
-    let size = 0;
-    let tooLarge = false;
-    request.on("data", (chunk: Buffer) => {
-      size += chunk.byteLength;
-      if (size > MAX_BODY_BYTES) {
-        tooLarge = true;
-        return;
-      }
-      if (!tooLarge) chunks.push(chunk);
-    });
-    request.on("error", reject);
-    request.on("end", () => {
-      if (tooLarge) {
-        reject(new Error("Uploaded files exceed the 64 MB request limit."));
-        return;
-      }
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown);
-      } catch {
-        reject(new Error("Request body must be valid JSON."));
-      }
-    });
-  });
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += buffer.byteLength;
+    if (size > MAX_BODY_BYTES)
+      throw new Error("Uploaded files exceed the 64 MB request limit.");
+    chunks.push(buffer);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
+  } catch {
+    throw new Error("Request body must be valid JSON.");
+  }
 }
 
 function requestIsLocal(request: IncomingMessage, port: number): boolean {
@@ -261,12 +250,7 @@ function requestIsLocal(request: IncomingMessage, port: number): boolean {
 }
 
 function repoPairs(files: readonly WebInputFile[]): RepoPair[] {
-  const pairs = files.flatMap((file) => parseRepos(file.content));
-  return [
-    ...new Map(
-      pairs.map((pair) => [`${pair.owner}/${pair.repo}`.toLowerCase(), pair]),
-    ).values(),
-  ];
+  return dedupeRepos(files.flatMap((file) => parseRepos(file.content)));
 }
 
 function launchBrowser(url: string): void {
@@ -339,7 +323,6 @@ export async function startWebApp(
     };
   };
   let activeRun: Promise<void> | null = null;
-  let server: Server;
   let boundPort = options.port ?? 4173;
 
   const executeRun = async (
@@ -393,7 +376,7 @@ export async function startWebApp(
         ? `Cancelled after ${active.current} of ${repos.length} repositories checked.`
         : `Completed — ${active.current} of ${repos.length} repositories checked.`;
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = errorMessage(error);
       if (
         identityAttempt === identityVersion &&
         state.identity.kind === "checking"
@@ -498,21 +481,17 @@ export async function startWebApp(
         activeRun = executeRun(run, repos, active);
         sendJson(response, 202, snapshot());
       } catch (error) {
-        sendJson(response, 400, {
-          error: error instanceof Error ? error.message : String(error),
-        });
+        sendJson(response, 400, { error: errorMessage(error) });
       }
       return;
     }
     sendJson(response, 404, { error: "Not found." });
   };
 
-  server = createServer((request, response) => {
+  const server = createServer((request, response) => {
     void handle(request, response).catch((error: unknown) => {
       if (!response.headersSent)
-        sendJson(response, 500, {
-          error: error instanceof Error ? error.message : String(error),
-        });
+        sendJson(response, 500, { error: errorMessage(error) });
       else response.destroy();
     });
   });

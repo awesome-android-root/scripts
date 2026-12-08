@@ -60,6 +60,12 @@ function format(value: string): ReportFormat {
   return value;
 }
 
+function etaLabel(seconds: number): string {
+  if (seconds >= 3600) return `ETA ${(seconds / 3600).toFixed(0)}h`;
+  if (seconds >= 60) return `ETA ${(seconds / 60).toFixed(0)}m`;
+  return `ETA ${seconds.toFixed(0)}s`;
+}
+
 export function parseArgs(argv: readonly string[]): ParsedCli {
   const args: CliArgs = {
     inputs: [],
@@ -188,23 +194,17 @@ export async function runCli(
     const onProgress: NonNullable<ProcessOptions["onProgress"]> = (cur, total, dynamic) => {
       const pct = total ? (cur / total) * 100 : 0;
       let label = `  ${cur}/${total} (${pct.toFixed(0)}%)`;
-      if (dynamic.eta > 0)
-        label +=
-          dynamic.eta >= 3600
-            ? `  ETA ${(dynamic.eta / 3600).toFixed(0)}h`
-            : dynamic.eta >= 60
-              ? `  ETA ${(dynamic.eta / 60).toFixed(0)}m`
-              : `  ETA ${dynamic.eta.toFixed(0)}s`;
+      if (dynamic.eta > 0) label += `  ${etaLabel(dynamic.eta)}`;
       if (isTTY) {
         clearProgress();
         stdout.write(label);
         progressWidth = label.length;
       } else if (Math.floor(pct / 10) !== Math.floor(((cur - 1) / total) * 10)) log(label);
     };
-    const process = dependencies.process ?? processRepos;
+    const processFn = dependencies.process ?? processRepos;
     const outcome = await (controller.signal.aborted
       ? { results: [], errors: [], cancelled: true }
-      : process(repos, {
+      : processFn(repos, {
           token,
           maxWorkers: args.workers,
           signal: controller.signal,

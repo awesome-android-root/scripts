@@ -4,41 +4,73 @@ import type { RepoPair } from "./types.ts";
 
 const GITHUB_URL =
   /https?:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)\/([A-Za-z0-9._-]+)/gi;
-const TOP_LEVEL_ROUTES = new Set(
-  "about apps blog collections contact dashboard explore features gists login logout join marketplace new notifications oauth orgs pricing reads search security settings sponsors topics trending events codespaces account teams site deals".split(
-    " ",
-  ),
-);
+const TOP_LEVEL_ROUTES = new Set([
+  "about",
+  "account",
+  "apps",
+  "blog",
+  "codespaces",
+  "collections",
+  "contact",
+  "dashboard",
+  "deals",
+  "events",
+  "explore",
+  "features",
+  "gists",
+  "join",
+  "login",
+  "logout",
+  "marketplace",
+  "new",
+  "notifications",
+  "oauth",
+  "orgs",
+  "pricing",
+  "reads",
+  "search",
+  "security",
+  "settings",
+  "site",
+  "sponsors",
+  "teams",
+  "topics",
+  "trending",
+]);
 const validOwner = (owner: string): boolean =>
   owner.length <= 39 && !TOP_LEVEL_ROUTES.has(owner.toLowerCase());
 const validRepo = (repo: string): boolean =>
   repo.length > 0 && repo.length <= 100 && repo !== "." && repo !== "..";
 
-export function parseRepos(contents: string): RepoPair[] {
-  const seen = new Set<string>(),
-    output: RepoPair[] = [];
-  {
-    for (const match of contents.matchAll(GITHUB_URL)) {
-      const owner = match[1],
-        rawRepo = match[2];
-      if (!owner || !rawRepo) continue;
-      const repo = rawRepo.replace(/\.git$/, ""),
-        key = `${owner}/${repo}`.toLowerCase();
-      if (!validOwner(owner) || !validRepo(repo) || seen.has(key)) continue;
-      seen.add(key);
-      output.push({ owner, repo });
-    }
+export function dedupeRepos(pairs: Iterable<RepoPair>): RepoPair[] {
+  const unique = new Map<string, RepoPair>();
+  for (const pair of pairs) {
+    const key = `${pair.owner}/${pair.repo}`.toLowerCase();
+    if (!unique.has(key)) unique.set(key, pair);
   }
-  return output;
+  return [...unique.values()];
+}
+
+export function parseRepos(contents: string): RepoPair[] {
+  const output: RepoPair[] = [];
+  for (const match of contents.matchAll(GITHUB_URL)) {
+    const owner = match[1],
+      rawRepo = match[2];
+    if (!owner || !rawRepo) continue;
+    const repo = rawRepo.replace(/\.git$/, "");
+    if (!validOwner(owner) || !validRepo(repo)) continue;
+    output.push({ owner, repo });
+  }
+  return dedupeRepos(output);
 }
 
 export async function extractRepos(filepaths: readonly string[]): Promise<RepoPair[]> {
-  const output: RepoPair[] = [];
-  for (const filepath of filepaths)
-    output.push(...parseRepos(await readFile(filepath, "utf8").catch(() => "")));
-  return [
-    ...new Map(output.map((pair) => [`${pair.owner}/${pair.repo}`.toLowerCase(), pair])).values(),
-  ];
+  const parsed = await Promise.all(
+    filepaths.map(async (filepath) =>
+      parseRepos(await readFile(filepath, "utf8").catch(() => "")),
+    ),
+  );
+  return dedupeRepos(parsed.flat());
 }
 
 export async function findMarkdownFiles(folder: string): Promise<string[]> {

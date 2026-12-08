@@ -1,4 +1,5 @@
 import { DEFAULT_WORKERS, MAX_RETRIES } from "./constants.ts";
+import { errorMessage } from "./errors.ts";
 import {
   type GitHubClient,
   NativeGitHubClient,
@@ -54,8 +55,8 @@ export async function processRepos(
   if (!total) return { results: [], errors: [], cancelled: signal?.aborted ?? false };
   const results: RepoRecord[] = [],
     errors: ErrorRecord[] = [];
-  let nextIndex = 0,
-    processed = 0;
+  const queue = repos.values();
+  let processed = 0;
   const started = performance.now();
   const checkOne = async (pair: RepoPair): Promise<RepoInfo | null> => {
     for (let attempt = 0; ; attempt += 1) {
@@ -82,15 +83,14 @@ export async function processRepos(
     }
   };
   const worker = async (): Promise<void> => {
-    while (!signal?.aborted) {
-      const pair = repos[nextIndex++];
-      if (!pair) return;
+    for (const pair of queue) {
+      if (signal?.aborted) return;
       let info: RepoInfo | null;
       try {
         info = await checkOne(pair);
       } catch (error) {
         options.onLog?.(
-          `Worker error on ${pair.owner}/${pair.repo}: ${error instanceof Error ? error.message : String(error)}`,
+          `Worker error on ${pair.owner}/${pair.repo}: ${errorMessage(error)}`,
         );
         continue;
       }

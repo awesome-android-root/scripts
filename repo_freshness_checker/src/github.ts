@@ -32,6 +32,7 @@ type ApiStatus =
   | "forbidden"
   | "server_error"
   | "other_error";
+type TokenFailure = Extract<TokenInfo, { ok: false }>;
 
 function headerValue(headers: Headers, name: string): string | undefined {
   const key = name.toLowerCase();
@@ -63,27 +64,20 @@ async function request(
   timeoutMs: number,
   externalSignal?: AbortSignal,
 ): Promise<{ status: number; headers: Headers; text: string }> {
-  const controller = new AbortController();
-  const abort = (): void => controller.abort();
-  externalSignal?.addEventListener("abort", abort, { once: true });
-  if (externalSignal?.aborted) controller.abort();
-  const timer = setTimeout(abort, timeoutMs);
-  try {
-    const headers: Record<string, string> = {
-      Accept: "application/vnd.github.v3+json",
-      "User-Agent": `RepoFreshnessChecker/${VERSION}`,
-    };
-    if (token) headers.Authorization = `Bearer ${token}`;
-    const response = await fetch(url, { headers, signal: controller.signal });
-    const responseHeaders: Headers = {};
-    response.headers.forEach((value, key) => {
-      responseHeaders[key.toLowerCase()] = value;
-    });
-    return { status: response.status, headers: responseHeaders, text: await response.text() };
-  } finally {
-    clearTimeout(timer);
-    externalSignal?.removeEventListener("abort", abort);
-  }
+  const signal = externalSignal
+    ? AbortSignal.any([externalSignal, AbortSignal.timeout(timeoutMs)])
+    : AbortSignal.timeout(timeoutMs);
+  const headers: Record<string, string> = {
+    Accept: "application/vnd.github.v3+json",
+    "User-Agent": `RepoFreshnessChecker/${VERSION}`,
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(url, { headers, signal });
+  return {
+    status: response.status,
+    headers: Object.fromEntries(response.headers),
+    text: await response.text(),
+  };
 }
 
 function isTimeout(error: unknown): boolean {
@@ -126,9 +120,9 @@ export function rateLimitWait(
   attempt: number,
   nowSeconds = Date.now() / 1000,
 ): number {
-  const retry = Number(headerValue(headers, "Retry-After"));
-  if (Number.isFinite(retry) && headerValue(headers, "Retry-After") !== undefined)
-    return Math.max(1, retry);
+  const retryHeader = headerValue(headers, "Retry-After");
+  const retry = Number(retryHeader);
+  if (retryHeader !== undefined && Number.isFinite(retry)) return Math.max(1, retry);
   const reset = integer(headerValue(headers, "X-RateLimit-Reset"));
   if (reset !== null) return Math.max(2, reset - Math.trunc(nowSeconds) + 2);
   return (
@@ -138,10 +132,10 @@ export function rateLimitWait(
 
 function failure(
   message: string,
-  level: Extract<TokenInfo, { ok: false }>["level"] = "error",
+  level: TokenFailure["level"] = "error",
   limit: number | null = null,
   remaining: number | null = null,
-): Extract<TokenInfo, { ok: false }> {
+): TokenFailure {
   return { ok: false, level, login: null, limit, remaining, message };
 }
 
