@@ -34,7 +34,6 @@ interface HtmlRow {
 
 const CSS = `
 :root{color-scheme:dark;--bg:#11111b;--surface:#1a1a26;--raised:#232331;--line:#2f2f40;--text:#d7d9e0;--dim:#8b8fa3;--faint:#5f6377;--link:#7aa2f7;--active:#7ec98f;--aging:#e0c274;--old:#dd9268;--stale:#e5748a;--archived:#8b8fa3;--unknown:#9aa0b5;--warn:#e0c274;--err:#e5748a}
-html[data-light=true]{color-scheme:light;--bg:#f6f7f9;--surface:#fff;--raised:#f0f1f5;--line:#e2e4ea;--text:#1c1e26;--dim:#5b6070;--faint:#8a8fa0;--link:#2f6fd0;--active:#1f7a3d;--aging:#8a6a12;--old:#9a5a24;--stale:#a3304a;--archived:#5b6070;--unknown:#4a5168;--warn:#8a6a12;--err:#a3304a}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.wrap{max-width:1200px;margin:auto;padding:24px}a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
 header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding-bottom:12px;margin-bottom:16px;border-bottom:1px solid var(--line)}h1{font-size:18px;margin:0}h2{font-size:14px;margin:24px 0 10px}.sub,.muted{color:var(--dim)}.spacer{flex:1}.health{font-weight:600}
 button,input,select{font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line);border-radius:2px;padding:5px 8px}button{cursor:pointer;background:transparent}input:focus,select:focus{outline:1px solid var(--link)}
@@ -145,8 +144,8 @@ export function renderHtmlReport(
     : "";
   const filterOptions = `<option value="all">All statuses</option>${STATUS_BUCKETS.map(([key, label]) => `<option value="${key}">${label}</option>`).join("")}<option value="unreachable">Unreachable</option>`;
   const html = `<!DOCTYPE html>
-<html lang="en" data-light="false"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repository Freshness - ${utcDate(now)}</title><style>${CSS}</style></head><body><div class="wrap">
-<header><div><h1>Repository Freshness</h1><div class="sub">${formatInteger(summary.total)} repositories - generated ${utcMinute(now)} UTC</div></div><div class="spacer"></div><span class="health">${summary.healthLabel}</span><button id="theme">Light</button></header>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repository Freshness - ${utcDate(now)}</title><style>${CSS}</style></head><body><div class="wrap">
+<header><div><h1>Repository Freshness</h1><div class="sub">${formatInteger(summary.total)} repositories - generated ${utcMinute(now)} UTC</div></div><div class="spacer"></div><span class="health">${summary.healthLabel}</span></header>
 ${banner}<dl class="summary">${tiles}</dl><div class="bar">${bar}</div><div class="legend">${legend}</div><h2 id="repos">Repositories</h2>
 <div class="toolbar"><input type="search" id="search" placeholder="Filter by name, date or status..." autocomplete="off"><select id="filter">${filterOptions}</select><button id="copy-links" type="button" disabled>Copy all links</button><span id="copy-status" class="copy-status" role="status" aria-live="polite"></span><span class="count" id="count"></span></div>
 <div class="table-wrap"><table><thead><tr><th class="num" data-key="num">#</th><th data-key="name">Repository</th><th class="r" data-key="date">Last push</th><th class="r age" data-key="days">Age</th><th class="r" data-key="stars">Stars</th><th data-key="label">Status</th></tr></thead><tbody id="body"></tbody></table></div>

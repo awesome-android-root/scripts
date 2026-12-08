@@ -69,6 +69,8 @@ test("writes safe, self-contained, interactive HTML", async (t) => {
   assert.ok(!html.includes('src="http'));
   assert.ok(!html.replaceAll("https://github.com", "").includes('href="http'));
   assert.ok(html.includes("aria-sort"));
+  assert.ok(!html.includes('id="theme"'));
+  assert.ok(!html.includes("data-light"));
 });
 
 test("HTML status filters copy the visible repository links one per line", async () => {

@@ -61,13 +61,21 @@ test("serves the browser app and reports run progress without exposing saved tok
   assert.equal(page.status, 200);
   assert.match(page.headers.get("content-type") ?? "", /text\/html/);
   const pageHtml = await page.text();
+  assert.doesNotMatch(pageHtml, /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/);
   const scripts = [...pageHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new Function(scripts[0]?.[1] ?? ""));
   assert.match(pageHtml, /Signed in as/);
+  assert.match(pageHtml, /id="quota-info"/);
   assert.match(pageHtml, /type="file" webkitdirectory/);
   assert.match(pageHtml, /Choose a folder to upload its Markdown files/);
+  assert.match(pageHtml, /\$\('folder-input'\)\.click\(\)/);
+  assert.doesNotMatch(pageHtml, /showDirectoryPicker/);
   assert.match(pageHtml, /if\(!selectedFolderName\|\|!selectedFiles\.length\)/);
+  assert.match(pageHtml, /setSelectedFolder\(relativePath\.split/);
+  assert.match(pageHtml, /remove\.textContent='Remove'/);
+  assert.match(pageHtml, /className='report-button'/);
+  assert.doesNotMatch(pageHtml, /No live logs are collected or displayed\./);
   assert.doesNotMatch(
     pageHtml,
     /saved token available|data-light|rf-theme|id="theme"/,
@@ -75,9 +83,11 @@ test("serves the browser app and reports run progress without exposing saved tok
 
   let initial: {
     identity: { kind: string; username?: string };
+    quota: { limit: number | null; remaining: number | null } | null;
     token?: string;
   } = {
     identity: { kind: "checking" },
+    quota: null,
   };
   for (let attempt = 0; attempt < 50; attempt += 1) {
     const initialResponse = await fetch(`${app.url}/api/state`);
@@ -89,6 +99,7 @@ test("serves the browser app and reports run progress without exposing saved tok
     kind: "signed-in",
     username: "octocat",
   });
+  assert.deepEqual(initial.quota, { limit: 5000, remaining: 4999 });
   assert.ok(!JSON.stringify(initial).includes("saved-secret"));
   assert.equal("token" in initial, false);
 
@@ -118,6 +129,7 @@ test("serves the browser app and reports run progress without exposing saved tok
       assert.equal("results" in current, false);
       assert.equal(current.hasHtmlReport, true);
       assert.deepEqual(current.reportNames, ["freshness.html"]);
+      assert.deepEqual(current.quota, { limit: 5000, remaining: 4999 });
       completed = true;
       break;
     }

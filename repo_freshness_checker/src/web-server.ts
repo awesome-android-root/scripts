@@ -60,6 +60,7 @@ type RunState =
 interface WebState {
   run: RunState;
   identity: WebIdentity;
+  quota: ApiQuota | null;
   config: GuiConfig;
 }
 type WebIdentity =
@@ -67,6 +68,10 @@ type WebIdentity =
   | { kind: "signed-in"; username: string }
   | { kind: "signed-out" }
   | { kind: "unverified"; message: string };
+interface ApiQuota {
+  limit: number | null;
+  remaining: number | null;
+}
 interface WebStateResponse {
   running: boolean;
   hasRun: boolean;
@@ -76,6 +81,7 @@ interface WebStateResponse {
   reportNames: string[];
   hasHtmlReport: boolean;
   identity: WebIdentity;
+  quota: ApiQuota | null;
   config: GuiConfig;
   reachable: number;
   unreachable: number;
@@ -131,6 +137,10 @@ function tokenIdentity(info: TokenInfo, token: string): WebIdentity {
   return token
     ? { kind: "unverified", message: info.message.replaceAll(token, "***") }
     : { kind: "signed-out" };
+}
+
+function apiQuota(info: TokenInfo): ApiQuota {
+  return { limit: info.limit, remaining: info.remaining };
 }
 
 function tokenIdentityError(error: unknown, token: string): WebIdentity {
@@ -285,6 +295,7 @@ export async function startWebApp(
   const state: WebState = {
     run: { kind: "idle" },
     identity: savedToken ? { kind: "checking" } : { kind: "signed-out" },
+    quota: null,
     config: await loadGuiConfig(paths),
   };
   let identityVersion = 0;
@@ -297,8 +308,10 @@ export async function startWebApp(
             savedToken,
             identityController.signal,
           );
-          if (version === identityVersion)
+          if (version === identityVersion) {
             state.identity = tokenIdentity(info, savedToken);
+            state.quota = apiQuota(info);
+          }
         } catch (error) {
           if (version === identityVersion)
             state.identity = tokenIdentityError(error, savedToken);
@@ -319,6 +332,7 @@ export async function startWebApp(
         run.kind === "done" &&
         run.reports.some((report) => report.format === "html"),
       identity: state.identity,
+      quota: state.quota,
       config: state.config,
       reachable: run.kind === "done" ? run.results.length : 0,
       unreachable: run.kind === "done" ? run.errors.length : 0,
@@ -345,6 +359,7 @@ export async function startWebApp(
       token = token || (await loadToken(paths));
       const client = clientFactory(token);
       const tokenInfo = await client.checkToken(token, controller.signal);
+      state.quota = apiQuota(tokenInfo);
       if (identityAttempt === identityVersion)
         state.identity = tokenIdentity(tokenInfo, token);
       if (!tokenInfo.ok && token)
