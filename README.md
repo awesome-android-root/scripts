@@ -6,7 +6,7 @@ A collection of utility scripts used to maintain and automate parts of the [Awes
 
 ### `repo_freshness_checker`
 
-Checks GitHub repositories for update activity and generates Markdown or HTML reports with freshness metrics, health scores, and star counts. Supports a local browser app and CLI. The original Python implementation is preserved under `repo_freshness_checker/python/`.
+Checks GitHub repositories for update activity and generates Markdown or HTML reports with freshness metrics, health scores, and star counts. Supports a local browser app and CLI. The original Python implementation is preserved under `repo_freshness_checker/`.
 
 ## Moved out
 
