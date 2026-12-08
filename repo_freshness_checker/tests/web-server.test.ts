@@ -65,6 +65,9 @@ test("serves the browser app and reports run progress without exposing saved tok
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new Function(scripts[0]?.[1] ?? ""));
   assert.match(pageHtml, /Signed in as/);
+  assert.match(pageHtml, /type="file" webkitdirectory/);
+  assert.match(pageHtml, /Choose a folder to upload its Markdown files/);
+  assert.match(pageHtml, /if\(!selectedFolderName\|\|!selectedFiles\.length\)/);
   assert.doesNotMatch(
     pageHtml,
     /saved token available|data-light|rf-theme|id="theme"/,

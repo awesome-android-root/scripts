@@ -143,19 +143,20 @@ bun src/main.ts --web --port 4173 --no-open
 ```
 
 The app opens in your browser and binds only to `127.0.0.1`. Choose a folder;
-the app recursively reads only `.md` files and writes the generated reports
-back into that folder. Set a report filename (the format extension is added
-automatically), token, and worker count, then start or cancel a check. While it
-runs, the page shows only the live number of repositories checked out of the
-total; it does not display logs. File contents are sent to the local TypeScript
-server for processing.
+the app recursively reads only `.md` files. Set a report filename (the format
+extension is added automatically), token, and worker count, then start or cancel
+a check. While it runs, the page shows only the live number of repositories
+checked out of the total; it does not display logs. File contents are sent to
+the local TypeScript server for processing.
 
 The browser app uses the same bounded concurrency, GitHub API handling, token
 store, and report generators as the CLI. Existing saved tokens are used without
 being sent to the browser; entered tokens can optionally be saved securely.
-After a run, the generated reports are saved in the selected folder and the
-HTML report can be previewed in the page. Folder access requires a browser that
-supports the File System Access API, such as a recent Chromium-based browser.
+When the browser supports the File System Access API, reports are saved in the
+selected folder. Otherwise, the app uses the browser's directory-upload file
+picker and provides the reports as downloads; browser upload permissions do not
+allow writing back into that folder. The HTML report can be previewed in the
+page in either mode.
 
 ## Freshness classification
 
