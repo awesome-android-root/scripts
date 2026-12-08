@@ -1,0 +1,83 @@
+name: Release native binary
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag matching the package version, e.g. v2.5.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-release-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      SCRIPTC_CACHE_DIR: ${{ github.workspace }}/repo_freshness_checker/.scriptc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            repo_freshness_checker/.scriptc
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('repo_freshness_checker/bun.lock', 'repo_freshness_checker/package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-bun-
+
+      - name: Install native toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y clang
+
+      - name: Install dependencies
+        working-directory: repo_freshness_checker
+        run: bun install --frozen-lockfile
+
+      - name: Validate release tag
+        working-directory: repo_freshness_checker
+        run: |
+          VERSION="$(jq -r .version package.json)"
+          if [[ "$RELEASE_TAG" != "v$VERSION" ]]; then
+            echo "Release tag must be v$VERSION (received: $RELEASE_TAG)." >&2
+            exit 1
+          fi
+
+      - name: Typecheck and test
+        working-directory: repo_freshness_checker
+        run: |
+          bun run typecheck
+          bun test
+
+      - name: Build native executable
+        working-directory: repo_freshness_checker
+        run: |
+          bun run build:native
+          ./dist/repo-freshness-checker --version
+          install -Dm755 dist/repo-freshness-checker \
+            release/repo-freshness-checker-linux-x86_64
+          (cd release && sha256sum repo-freshness-checker-linux-x86_64 > SHA256SUMS)
+
+      - name: Create GitHub release
+        working-directory: repo_freshness_checker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            release/repo-freshness-checker-linux-x86_64 \
+            release/SHA256SUMS \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_TAG" \
+            --generate-notes
