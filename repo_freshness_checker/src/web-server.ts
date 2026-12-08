@@ -1,5 +1,10 @@
 import { spawn } from "node:child_process";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
 import { DEFAULT_CONFIG_PATHS, MAX_WORKERS, MIN_WORKERS } from "./constants.ts";
 import { parseRepos } from "./extraction.ts";
 import { loadGuiConfig, saveGuiConfig } from "./preferences.ts";
@@ -14,6 +19,7 @@ import type {
   RepoPair,
   RepoRecord,
   ReportFormat,
+  TokenInfo,
 } from "./types.ts";
 import { WEB_PAGE } from "./web-page.ts";
 
@@ -53,9 +59,14 @@ type RunState =
     };
 interface WebState {
   run: RunState;
-  hasToken: boolean;
+  identity: WebIdentity;
   config: GuiConfig;
 }
+type WebIdentity =
+  | { kind: "checking" }
+  | { kind: "signed-in"; username: string }
+  | { kind: "signed-out" }
+  | { kind: "unverified"; message: string };
 interface WebStateResponse {
   running: boolean;
   hasRun: boolean;
@@ -64,7 +75,7 @@ interface WebStateResponse {
   total: number;
   reportNames: string[];
   hasHtmlReport: boolean;
-  hasToken: boolean;
+  identity: WebIdentity;
   config: GuiConfig;
   reachable: number;
   unreachable: number;
@@ -99,7 +110,11 @@ function send(
   response.end(body);
 }
 
-function sendJson(response: ServerResponse, status: number, value: unknown): void {
+function sendJson(
+  response: ServerResponse,
+  status: number,
+  value: unknown,
+): void {
   send(response, status, JSON.stringify(value));
 }
 
@@ -111,11 +126,29 @@ function validFormat(value: unknown): value is ReportFormat {
   return value === "md" || value === "html" || value === "both";
 }
 
+function tokenIdentity(info: TokenInfo, token: string): WebIdentity {
+  if (info.ok) return { kind: "signed-in", username: info.login };
+  return token
+    ? { kind: "unverified", message: info.message.replaceAll(token, "***") }
+    : { kind: "signed-out" };
+}
+
+function tokenIdentityError(error: unknown, token: string): WebIdentity {
+  if (!token) return { kind: "signed-out" };
+  const detail = error instanceof Error ? error.message : String(error);
+  return {
+    kind: "unverified",
+    message: `Unable to verify saved token: ${detail.replaceAll(token, "***")}`,
+  };
+}
+
 function parseRunRequest(value: unknown): RunRequest {
   if (!isRecord(value) || !Array.isArray(value.input) || !value.input.length)
     throw new Error("Choose at least one Markdown file.");
   if (value.input.length > MAX_INPUT_FILES)
-    throw new Error(`Choose no more than ${String(MAX_INPUT_FILES)} Markdown files.`);
+    throw new Error(
+      `Choose no more than ${String(MAX_INPUT_FILES)} Markdown files.`,
+    );
   const input = value.input.map((entry, index): WebInputFile => {
     if (
       !isRecord(entry) ||
@@ -133,9 +166,13 @@ function parseRunRequest(value: unknown): RunRequest {
     workers < MIN_WORKERS ||
     workers > MAX_WORKERS
   )
-    throw new Error(`Workers must be between ${MIN_WORKERS} and ${MAX_WORKERS}.`);
+    throw new Error(
+      `Workers must be between ${MIN_WORKERS} and ${MAX_WORKERS}.`,
+    );
   const filename =
-    typeof value.filename === "string" ? value.filename.trim().replace(/\.(?:md|html)$/i, "") : "";
+    typeof value.filename === "string"
+      ? value.filename.trim().replace(/\.(?:md|html)$/i, "")
+      : "";
   if (
     !filename ||
     filename.length > 200 ||
@@ -146,7 +183,8 @@ function parseRunRequest(value: unknown): RunRequest {
     /[. ]$/.test(filename)
   )
     throw new Error("Enter a valid report filename without a folder path.");
-  if (!validFormat(value.format)) throw new Error("Choose md, html, or both report formats.");
+  if (!validFormat(value.format))
+    throw new Error("Choose md, html, or both report formats.");
   const token = typeof value.token === "string" ? value.token.trim() : "";
   if (token.length > 500) throw new Error("The GitHub token is too long.");
   return {
@@ -196,7 +234,8 @@ function requestIsLocal(request: IncomingMessage, port: number): boolean {
   } catch {
     return false;
   }
-  if (!HOSTS.has(hostUrl.hostname) || Number(hostUrl.port || 80) !== port) return false;
+  if (!HOSTS.has(hostUrl.hostname) || Number(hostUrl.port || 80) !== port)
+    return false;
   const origin = request.headers.origin;
   if (!origin) return true;
   try {
@@ -214,27 +253,58 @@ function requestIsLocal(request: IncomingMessage, port: number): boolean {
 function repoPairs(files: readonly WebInputFile[]): RepoPair[] {
   const pairs = files.flatMap((file) => parseRepos(file.content));
   return [
-    ...new Map(pairs.map((pair) => [`${pair.owner}/${pair.repo}`.toLowerCase(), pair])).values(),
+    ...new Map(
+      pairs.map((pair) => [`${pair.owner}/${pair.repo}`.toLowerCase(), pair]),
+    ).values(),
   ];
 }
 
 function launchBrowser(url: string): void {
   const command =
-    process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+    process.platform === "darwin"
+      ? "open"
+      : process.platform === "win32"
+        ? "cmd"
+        : "xdg-open";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   const child = spawn(command, args, { detached: true, stdio: "ignore" });
-  child.on("error", (error) => console.error(`Could not open browser: ${error.message}`));
+  child.on("error", (error) =>
+    console.error(`Could not open browser: ${error.message}`),
+  );
   child.unref();
 }
 
-export async function startWebApp(options: WebServerOptions = {}): Promise<WebApp> {
+export async function startWebApp(
+  options: WebServerOptions = {},
+): Promise<WebApp> {
   const dependencies = options.dependencies ?? {};
   const paths = dependencies.paths ?? DEFAULT_CONFIG_PATHS;
+  const clientFactory =
+    dependencies.clientFactory ?? ((value) => new NativeGitHubClient(value));
+  const savedToken = await loadToken(paths);
   const state: WebState = {
     run: { kind: "idle" },
-    hasToken: Boolean(await loadToken(paths)),
+    identity: savedToken ? { kind: "checking" } : { kind: "signed-out" },
     config: await loadGuiConfig(paths),
   };
+  let identityVersion = 0;
+  const identityController = new AbortController();
+  const identityCheck: Promise<void> = savedToken
+    ? (async () => {
+        const version = identityVersion;
+        try {
+          const info = await clientFactory(savedToken).checkToken(
+            savedToken,
+            identityController.signal,
+          );
+          if (version === identityVersion)
+            state.identity = tokenIdentity(info, savedToken);
+        } catch (error) {
+          if (version === identityVersion)
+            state.identity = tokenIdentityError(error, savedToken);
+        }
+      })()
+    : Promise.resolve();
   const snapshot = (): WebStateResponse => {
     const run = state.run;
     return {
@@ -243,9 +313,12 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
       status: run.kind === "idle" ? "Ready" : run.status,
       current: run.kind === "idle" ? 0 : run.current,
       total: run.kind === "idle" ? 0 : run.total,
-      reportNames: run.kind === "done" ? run.reports.map((report) => report.name) : [],
-      hasHtmlReport: run.kind === "done" && run.reports.some((report) => report.format === "html"),
-      hasToken: state.hasToken,
+      reportNames:
+        run.kind === "done" ? run.reports.map((report) => report.name) : [],
+      hasHtmlReport:
+        run.kind === "done" &&
+        run.reports.some((report) => report.format === "html"),
+      identity: state.identity,
       config: state.config,
       reachable: run.kind === "done" ? run.results.length : 0,
       unreachable: run.kind === "done" ? run.errors.length : 0,
@@ -261,21 +334,23 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
     active: Extract<RunState, { kind: "running" }>,
   ): Promise<void> => {
     const { controller } = active;
+    const identityAttempt = ++identityVersion;
+    state.identity = { kind: "checking" };
+    let token = request.token;
     let results: RepoRecord[] = [];
     let errors: ErrorRecord[] = [];
     let reports: (RenderedReport & { name: string })[] = [];
     try {
       active.status = "Checking GitHub token…";
-      const token = request.token || (await loadToken(paths));
-      const client = (dependencies.clientFactory ?? ((value) => new NativeGitHubClient(value)))(
-        token,
-      );
+      token = token || (await loadToken(paths));
+      const client = clientFactory(token);
       const tokenInfo = await client.checkToken(token, controller.signal);
+      if (identityAttempt === identityVersion)
+        state.identity = tokenIdentity(tokenInfo, token);
       if (!tokenInfo.ok && token)
         throw new Error(`GitHub rejected the token: ${tokenInfo.message}`);
       if (request.saveToken && request.token) {
         await saveToken(request.token, paths);
-        state.hasToken = true;
       }
       const outcome = await (dependencies.process ?? processRepos)(repos, {
         token,
@@ -294,13 +369,21 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
         reports = renderReports(results, errors, request.format, {
           cancelled: outcome.cancelled,
           total: repos.length,
-        }).map((report) => ({ ...report, name: `${request.filename}.${report.format}` }));
+        }).map((report) => ({
+          ...report,
+          name: `${request.filename}.${report.format}`,
+        }));
       }
       active.status = outcome.cancelled
         ? `Cancelled after ${active.current} of ${repos.length} repositories checked.`
         : `Completed — ${active.current} of ${repos.length} repositories checked.`;
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
+      if (
+        identityAttempt === identityVersion &&
+        state.identity.kind === "checking"
+      )
+        state.identity = tokenIdentityError(error, token);
       active.status = controller.signal.aborted
         ? `Cancelled after ${active.current} of ${active.total} repositories checked.`
         : `Error: ${request.token ? detail.replaceAll(request.token, "***") : detail}`;
@@ -318,7 +401,10 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
     }
   };
 
-  const handle = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
+  const handle = async (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ): Promise<void> => {
     if (!requestIsLocal(request, boundPort)) {
       sendJson(response, 403, { error: "Local requests only." });
       return;
@@ -341,10 +427,17 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
           ? state.run.reports.find((item) => item.format === format)
           : undefined;
       if (!report) {
-        sendJson(response, 404, { error: `No ${format} report is available yet.` });
+        sendJson(response, 404, {
+          error: `No ${format} report is available yet.`,
+        });
         return;
       }
-      send(response, 200, report.content, format === "html" ? "text/html" : "text/markdown");
+      send(
+        response,
+        200,
+        report.content,
+        format === "html" ? "text/html" : "text/markdown",
+      );
       return;
     }
     if (method === "POST" && path === "/api/cancel") {
@@ -357,7 +450,9 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
     }
     if (method === "POST" && path === "/api/run") {
       if (state.run.kind === "running") {
-        sendJson(response, 409, { error: "A repository check is already running." });
+        sendJson(response, 409, {
+          error: "A repository check is already running.",
+        });
         return;
       }
       try {
@@ -365,7 +460,8 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
         const repos = repoPairs(run.input);
         if (!repos.length) {
           sendJson(response, 400, {
-            error: "No GitHub repository URLs were found in the selected files.",
+            error:
+              "No GitHub repository URLs were found in the selected files.",
           });
           return;
         }
@@ -419,8 +515,9 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
   return {
     url,
     close: async () => {
+      identityController.abort();
       if (state.run.kind === "running") state.run.controller.abort();
-      await (activeRun ?? Promise.resolve());
+      await Promise.all([activeRun ?? Promise.resolve(), identityCheck]);
       await new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
@@ -428,7 +525,10 @@ export async function startWebApp(options: WebServerOptions = {}): Promise<WebAp
   };
 }
 
-export function parseWebOptions(argv: readonly string[]): { port: number; openBrowser: boolean } {
+export function parseWebOptions(argv: readonly string[]): {
+  port: number;
+  openBrowser: boolean;
+} {
   let port = 4173;
   let openBrowser = true;
   for (let index = 0; index < argv.length; index += 1) {

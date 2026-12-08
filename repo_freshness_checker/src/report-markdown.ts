@@ -1,8 +1,24 @@
 import { writeFile } from "node:fs/promises";
-import { ageDays, ageString, STATUS_BUCKETS, statusLabel, summarize } from "./classification.ts";
+import {
+  ageDays,
+  ageString,
+  bucket,
+  STATUS_BUCKETS,
+  statusLabel,
+  summarize,
+} from "./classification.ts";
 import { VERSION } from "./constants.ts";
 import { formatInteger, percent, utcDate, utcMinute } from "./format.ts";
-import type { ErrorRecord, RepoRecord } from "./types.ts";
+import type { ErrorRecord, RepoRecord, StatusKey } from "./types.ts";
+
+const STATUS_ORDER: Record<StatusKey, number> = {
+  old: 0,
+  archived: 1,
+  stale: 2,
+  aging: 3,
+  active: 4,
+  unknown: 5,
+};
 
 export interface ReportOptions {
   cancelled?: boolean;
@@ -25,11 +41,15 @@ export function renderMarkdownReport(
   options: ReportOptions = {},
 ): string {
   const now = options.now ?? new Date();
-  const ordered = [...results].sort(
-    (a, b) =>
+  const ordered = [...results].sort((a, b) => {
+    const categoryOrder =
+      STATUS_ORDER[bucket(a, now)] - STATUS_ORDER[bucket(b, now)];
+    return (
+      categoryOrder ||
       (a.date?.getTime() ?? Number.MIN_SAFE_INTEGER) -
-      (b.date?.getTime() ?? Number.MIN_SAFE_INTEGER),
-  );
+        (b.date?.getTime() ?? Number.MIN_SAFE_INTEGER)
+    );
+  });
   const summary = summarize(ordered, errors, now);
   const lines = [
     "# Repository Freshness\n",
@@ -44,18 +64,23 @@ export function renderMarkdownReport(
     );
   lines.push(`| **Total reachable** | | **${summary.totalOk}** | |`);
   if (errors.length)
-    lines.push(`| Unreachable | 404 / 403 / network | ${summary.totalErr} | |`, "");
+    lines.push(
+      `| Unreachable | 404 / 403 / network | ${summary.totalErr} | |`,
+      "",
+    );
   const facts = [`**${formatInteger(summary.stars)}** stars in total`];
   if (summary.oldest?.date)
     facts.push(
       `oldest push ${ageString(ageDays(summary.oldest, now) ?? 0)} ago (\`${utcDate(summary.oldest.date)}\`)`,
     );
-  if (summary.medianDays !== null) facts.push(`median age **${ageString(summary.medianDays)}**`);
-  if (summary.newest?.date) facts.push(`newest push \`${utcDate(summary.newest.date)}\``);
+  if (summary.medianDays !== null)
+    facts.push(`median age **${ageString(summary.medianDays)}**`);
+  if (summary.newest?.date)
+    facts.push(`newest push \`${utcDate(summary.newest.date)}\``);
   lines.push(
     `${facts.join(" | ")}\n`,
     "## Repositories\n",
-    `Oldest first. ${summary.totalOk} of ${summary.total} reachable.\n`,
+    `Grouped by status: Old, Archived, Stale, Aging, Active, then Unknown; oldest first within each status. ${summary.totalOk} of ${summary.total} reachable.\n`,
     "| # | Repository | Last push | Age | Stars | Status |",
     "|--:|:--|:--|--:|--:|:--|",
   );
@@ -78,7 +103,9 @@ export function renderMarkdownReport(
       "|--:|:--|:--|",
     );
     errors.forEach((error, index) =>
-      lines.push(`| ${index + 1} | [${error.name}](${error.url}) | ${error.error} |`),
+      lines.push(
+        `| ${index + 1} | [${error.name}](${error.url}) | ${error.error} |`,
+      ),
     );
     lines.push("");
   }

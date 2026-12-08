@@ -41,15 +41,15 @@ button,input,select{font:inherit;color:var(--text);background:var(--surface);bor
 .banner{border-block:1px solid var(--warn);color:var(--warn);padding:8px 0;margin-bottom:16px}.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin:0 0 16px}.summary div{padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}.summary dt{color:var(--dim);font-size:12px}.summary dd{margin:2px 0 0;font-size:16px;font-weight:600}.unit{color:var(--dim);font-size:12px;font-weight:400}
 .bar{display:flex;height:6px;overflow:hidden;background:var(--raised);margin-bottom:10px}.bar i{height:100%}.bar .active,.tag.active{background:var(--active)}.bar .aging,.tag.aging{background:var(--aging)}.bar .old,.tag.old{background:var(--old)}.bar .stale,.tag.stale{background:var(--stale)}.bar .archived,.tag.archived{background:var(--archived)}.bar .unknown,.tag.unknown{background:var(--unknown)}
 .legend{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--dim);font-size:12px;margin-bottom:16px}.table-wrap{overflow-x:auto;border-block:1px solid var(--line)}table{width:100%;min-width:640px;border-collapse:collapse}th{text-align:left;color:var(--dim);font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th.sortable{cursor:pointer}th[aria-sort]{color:var(--text)}td{padding:7px 10px;border-bottom:1px solid var(--line)}tbody tr:hover{background:var(--raised)}.r{text-align:right;font-variant-numeric:tabular-nums}.tag{padding:1px 5px;color:var(--bg);font-size:12px}.tag.unreachable{background:var(--err)}
-.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.toolbar input{flex:1;min-width:180px}.count{margin-left:auto;color:var(--dim)}.empty{padding:24px;color:var(--faint)}.err-kind{color:var(--err)}footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);color:var(--faint);font-size:12px}@media(max-width:640px){.wrap{padding:16px 12px}.num,.age{display:none}}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.toolbar input{flex:1;min-width:180px}.count{margin-left:auto;color:var(--dim)}.copy-status{font-size:12px;color:var(--dim)}.empty{padding:24px;color:var(--faint)}.err-kind{color:var(--err)}footer{margin-top:28px;padding-top:12px;border-top:1px solid var(--line);color:var(--faint);font-size:12px}@media(max-width:640px){.wrap{padding:16px 12px}.num,.age{display:none}}
 `;
 
 const JS = `
-const rows=window.__ROWS__,body=document.getElementById('body'),search=document.getElementById('search'),filter=document.getElementById('filter');let key='date',dir=1;
+const rows=window.__ROWS__,body=document.getElementById('body'),search=document.getElementById('search'),filter=document.getElementById('filter'),copyButton=document.getElementById('copy-links'),copyStatus=document.getElementById('copy-status');let key='date',dir=1,visibleRows=[];
 function cell(row,text,cls=''){const td=document.createElement('td');td.className=cls;td.textContent=text;row.appendChild(td);return td}
-function render(){const q=search.value.trim().toLowerCase(),list=rows.filter(r=>(filter.value==='all'||r.bucket===filter.value)&&(!q||(r.name+' '+r.date+' '+r.label+' '+r.error).toLowerCase().includes(q))).sort((a,b)=>{let x=a[key],y=b[key];if(typeof x==='string')x=x.toLowerCase();if(typeof y==='string')y=y.toLowerCase();return(x<y?-1:x>y?1:0)*dir});body.replaceChildren();for(const r of list){const tr=document.createElement('tr');cell(tr,r.num,'num muted');const name=cell(tr,''),a=document.createElement('a');if(/^https?:\\/\\//i.test(r.url)){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}a.textContent=r.name;name.appendChild(a);cell(tr,r.date,'r muted');cell(tr,r.age,'r age');cell(tr,r.stars,'r muted');const status=cell(tr,''),tag=document.createElement('span');tag.className='tag '+r.bucket;tag.textContent=r.label;status.appendChild(tag);body.appendChild(tr)}if(!list.length){const tr=document.createElement('tr'),td=cell(tr,'Nothing matches these filters.','empty');td.colSpan=6;tr.appendChild(td);body.appendChild(tr)}document.getElementById('count').textContent=list.length===rows.length?list.length+' repositories':list.length+' of '+rows.length;document.querySelectorAll('th[data-key]').forEach(th=>{if(th.dataset.key===key)th.setAttribute('aria-sort',dir>0?'ascending':'descending');else th.removeAttribute('aria-sort')})}
-document.querySelectorAll('th[data-key]').forEach(th=>{th.classList.add('sortable');th.onclick=()=>{key=th.dataset.key;dir=key===window.__sortKey?-dir:1;window.__sortKey=key;render()}});search.oninput=render;filter.onchange=render;
-(function(){const root=document.documentElement,btn=document.getElementById('theme');function apply(light){root.dataset.light=light?'true':'false';btn.textContent=light?'Dark':'Light'}let saved;try{saved=localStorage.getItem('rf-theme')}catch{}apply(saved==='light'||(!saved&&matchMedia('(prefers-color-scheme: light)').matches));btn.onclick=()=>{const light=root.dataset.light!=='true';apply(light);try{localStorage.setItem('rf-theme',light?'light':'dark')}catch{}}})();render();
+function render(){const q=search.value.trim().toLowerCase(),list=rows.filter(r=>(filter.value==='all'||r.bucket===filter.value)&&(!q||(r.name+' '+r.date+' '+r.label+' '+r.error).toLowerCase().includes(q))).sort((a,b)=>{let x=a[key],y=b[key];if(typeof x==='string')x=x.toLowerCase();if(typeof y==='string')y=y.toLowerCase();return(x<y?-1:x>y?1:0)*dir});visibleRows=list;body.replaceChildren();for(const r of list){const tr=document.createElement('tr');cell(tr,r.num,'num muted');const name=cell(tr,''),a=document.createElement('a');if(/^https?:\\/\\//i.test(r.url)){a.href=r.url;a.target='_blank';a.rel='noopener noreferrer'}a.textContent=r.name;name.appendChild(a);cell(tr,r.date,'r muted');cell(tr,r.age,'r age');cell(tr,r.stars,'r muted');const status=cell(tr,''),tag=document.createElement('span');tag.className='tag '+r.bucket;tag.textContent=r.label;status.appendChild(tag);body.appendChild(tr)}if(!list.length){const tr=document.createElement('tr'),td=cell(tr,'Nothing matches these filters.','empty');td.colSpan=6;tr.appendChild(td);body.appendChild(tr)}document.getElementById('count').textContent=list.length===rows.length?list.length+' repositories':list.length+' of '+rows.length;copyButton.disabled=list.length===0;copyButton.textContent=filter.value==='all'?'Copy all links':'Copy '+filter.options[filter.selectedIndex].text+' links';copyStatus.textContent='';document.querySelectorAll('th[data-key]').forEach(th=>{if(th.dataset.key===key)th.setAttribute('aria-sort',dir>0?'ascending':'descending');else th.removeAttribute('aria-sort')})}
+async function copyLinks(){const links=visibleRows.map(row=>row.url).filter(url=>/^https?:\\/\\//i.test(url));if(!links.length)return;const text=links.join('\\n');try{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);else{const area=document.createElement('textarea');area.value=text;area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);try{area.select();if(!document.execCommand('copy'))throw new Error('Clipboard access is unavailable in this browser.')}finally{area.remove()}}copyStatus.textContent='Copied '+links.length+' links.'}catch(error){copyStatus.textContent='Could not copy links: '+(error instanceof Error?error.message:String(error))}}
+document.querySelectorAll('th[data-key]').forEach(th=>{th.classList.add('sortable');th.onclick=()=>{key=th.dataset.key;dir=key===window.__sortKey?-dir:1;window.__sortKey=key;render()}});search.oninput=render;filter.onchange=render;copyButton.onclick=copyLinks;render();
 `;
 
 function tile(label: string, value: string, unit = ""): string {
@@ -114,14 +114,21 @@ export function renderHtmlReport(
         `<i class="${key}" style="width:${(summary.counts[key] / Math.max(1, summary.totalOk)) * 100}%"></i>`,
     )
     .join("");
-  const legend = STATUS_BUCKETS.map(([, label, range]) => `<span>${label}: ${range}</span>`).join(
-    "",
-  );
+  const legend = STATUS_BUCKETS.map(
+    ([, label, range]) => `<span>${label}: ${range}</span>`,
+  ).join("");
   const tiles = [
     tile("Reachable", formatInteger(summary.totalOk)),
-    tile("Updated &lt; 1 yr", summary.live ? percent(summary.ratio) : "-", "of live repos"),
+    tile(
+      "Updated &lt; 1 yr",
+      summary.live ? percent(summary.ratio) : "-",
+      "of live repos",
+    ),
     tile("Stars", formatInteger(summary.stars)),
-    tile("Median age", summary.medianDays === null ? "-" : ageString(summary.medianDays)),
+    tile(
+      "Median age",
+      summary.medianDays === null ? "-" : ageString(summary.medianDays),
+    ),
     tile("Unreachable", formatInteger(summary.totalErr)),
   ].join("");
   const errorRows = errors
@@ -141,7 +148,7 @@ export function renderHtmlReport(
 <html lang="en" data-light="false"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Repository Freshness - ${utcDate(now)}</title><style>${CSS}</style></head><body><div class="wrap">
 <header><div><h1>Repository Freshness</h1><div class="sub">${formatInteger(summary.total)} repositories - generated ${utcMinute(now)} UTC</div></div><div class="spacer"></div><span class="health">${summary.healthLabel}</span><button id="theme">Light</button></header>
 ${banner}<dl class="summary">${tiles}</dl><div class="bar">${bar}</div><div class="legend">${legend}</div><h2 id="repos">Repositories</h2>
-<div class="toolbar"><input type="search" id="search" placeholder="Filter by name, date or status..." autocomplete="off"><select id="filter">${filterOptions}</select><span class="count" id="count"></span></div>
+<div class="toolbar"><input type="search" id="search" placeholder="Filter by name, date or status..." autocomplete="off"><select id="filter">${filterOptions}</select><button id="copy-links" type="button" disabled>Copy all links</button><span id="copy-status" class="copy-status" role="status" aria-live="polite"></span><span class="count" id="count"></span></div>
 <div class="table-wrap"><table><thead><tr><th class="num" data-key="num">#</th><th data-key="name">Repository</th><th class="r" data-key="date">Last push</th><th class="r age" data-key="days">Age</th><th class="r" data-key="stars">Stars</th><th data-key="label">Status</th></tr></thead><tbody id="body"></tbody></table></div>
 ${errorSection}<footer>Repo Freshness Checker v${VERSION} | buckets by age of last push: Active &lt;1 yr | Aging 1-3 yrs | Old 3-5 yrs | Stale &gt;5 yrs | Archived | Unknown</footer></div>
 <script>window.__ROWS__ = ${safeJsonForScript(rows)};window.__sortKey='date';</script><script>${JS}</script></body></html>

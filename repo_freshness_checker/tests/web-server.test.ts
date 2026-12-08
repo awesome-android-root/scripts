@@ -45,7 +45,12 @@ test("serves the browser app and reports run progress without exposing saved tok
           }),
         }),
       process: async (repos, options) => {
-        options.onProgress?.(1, repos.length, { cur: 1, total: repos.length, eta: 0, rate: 1 });
+        options.onProgress?.(1, repos.length, {
+          cur: 1,
+          total: repos.length,
+          eta: 0,
+          rate: 1,
+        });
         return { results: [repo], errors: [], cancelled: false };
       },
     },
@@ -59,10 +64,29 @@ test("serves the browser app and reports run progress without exposing saved tok
   const scripts = [...pageHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 1);
   assert.doesNotThrow(() => new Function(scripts[0]?.[1] ?? ""));
+  assert.match(pageHtml, /Signed in as/);
+  assert.doesNotMatch(
+    pageHtml,
+    /saved token available|data-light|rf-theme|id="theme"/,
+  );
 
-  const initialResponse = await fetch(`${app.url}/api/state`);
-  const initial = await initialResponse.json();
-  assert.equal(initial.hasToken, true);
+  let initial: {
+    identity: { kind: string; username?: string };
+    token?: string;
+  } = {
+    identity: { kind: "checking" },
+  };
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const initialResponse = await fetch(`${app.url}/api/state`);
+    initial = await initialResponse.json();
+    if (initial.identity.kind !== "checking") break;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.deepEqual(initial.identity, {
+    kind: "signed-in",
+    username: "octocat",
+  });
+  assert.ok(!JSON.stringify(initial).includes("saved-secret"));
   assert.equal("token" in initial, false);
 
   const runResponse = await fetch(`${app.url}/api/run`, {
@@ -120,7 +144,10 @@ test("rejects cross-origin app requests and malformed runs", async (t) => {
 
   const blocked = await fetch(`${app.url}/api/run`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: "http://attacker.example" },
+    headers: {
+      "content-type": "application/json",
+      origin: "http://attacker.example",
+    },
     body: "{}",
   });
   assert.equal(blocked.status, 403);
@@ -189,9 +216,13 @@ test("cancels the active run and reports a partial completion state", async (t) 
         }),
       process: async (_repos, options) =>
         new Promise((resolve) => {
-          const cancelled = (): void => resolve({ results: [], errors: [], cancelled: true });
+          const cancelled = (): void =>
+            resolve({ results: [], errors: [], cancelled: true });
           if (options.signal?.aborted) cancelled();
-          else options.signal?.addEventListener("abort", cancelled, { once: true });
+          else
+            options.signal?.addEventListener("abort", cancelled, {
+              once: true,
+            });
         }),
     },
   });
@@ -243,7 +274,10 @@ test("rejects over-limit input with locale-independent error message (no ICU)", 
   };
   const app = await startWebApp({ port: 0, dependencies: { paths } });
   t.after(() => app.close());
-  const input = Array.from({ length: 2001 }, () => ({ name: "f.md", content: "" }));
+  const input = Array.from({ length: 2001 }, () => ({
+    name: "f.md",
+    content: "",
+  }));
   const req = await fetch(`${app.url}/api/run`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -252,5 +286,8 @@ test("rejects over-limit input with locale-independent error message (no ICU)", 
   assert.equal(req.status, 400);
   const body = await req.json();
   assert.match(body.error, /Choose no more than 2000 Markdown files\./);
-  assert.ok(!body.error.includes(","), "error message must not contain locale-specific commas");
+  assert.ok(
+    !body.error.includes(","),
+    "error message must not contain locale-specific commas",
+  );
 });
