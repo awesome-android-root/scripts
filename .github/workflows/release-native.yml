@@ -16,13 +16,13 @@ jobs:
     env:
       SCRIPTC_CACHE_DIR: ${{ github.workspace }}/repo_freshness_checker/.scriptc
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.bun/install/cache
