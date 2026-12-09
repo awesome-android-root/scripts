@@ -7,26 +7,40 @@ health score and star totals.
 
 No server, no browser app, no runtime dependencies - one executable.
 
-## Install (EndeavourOS / Arch)
+## Install (Linux)
+
+Build from source (build-time deps only: Bun, clang, git - EndeavourOS/Arch
+shown):
 
 ```bash
 sudo pacman -S --needed bun clang git
-git clone https://github.com/awesome-android-root/repo-freshness-checker
-cd repo-freshness-checker
+git clone https://github.com/awesome-android-root/scripts
+cd scripts/repo-freshness-checker
 bun install
 bun test            # verify
 bun run build       # native release binary -> dist/rfc
-install -Dm755 dist/rfc "$HOME/.local/bin/rfc"
 ```
 
-Make sure `~/.local/bin` is on your `PATH` (fish: `fish_add_path ~/.local/bin`).
-The installed `rfc` is fully standalone - no Bun needed at run time:
+**Global install (all users)** - puts `rfc` on the system path:
 
 ```bash
+sudo install -Dm755 dist/rfc /usr/local/bin/rfc
 rfc --version
 ```
 
-The binary is x86_64 Linux/glibc; on Arch you are always new enough.
+**Per-user install** (no sudo):
+
+```bash
+install -Dm755 dist/rfc "$HOME/.local/bin/rfc"
+fish_add_path ~/.local/bin    # fish; bash/zsh: export PATH="$HOME/.local/bin:$PATH"
+```
+
+CI (`.github/workflows/release-native.yml`) runs the tests and uploads the
+same binary plus `SHA256SUMS` on every push - download the artifact, verify
+with `sha256sum -c SHA256SUMS`, and install it with either command above.
+
+The binary is x86_64 Linux/glibc and fully standalone - no Bun, Node or
+Python needed at run time.
 
 ## Use
 

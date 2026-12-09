@@ -13,11 +13,6 @@ writes Markdown and standalone HTML reports.
 See [`repo-freshness-checker/README.md`](repo-freshness-checker/README.md) for
 setup and usage.
 
-### `repo_freshness_checker`
-
-The original Python implementation, preserved under `repo_freshness_checker/`
-for reference.
-
 ## Moved out
 
 - `cleanup` is now maintained as a standalone npm CLI in [fynks/cf-pc](https://github.com/fynks/cf-pc). Install it with `npm i -g cf-pc`.
