@@ -1,0 +1,23 @@
+target,metric,value,unit
+bun-jit,build,383 ms
+bun-aot,build,FAILED (3 ms)
+scriptc,build,1050 ms
+scriptc-strict,build,190 ms
+bun run,cold-start,18.1 ms
+bun run,warm-start,median 19.5 ms, p95 21.8 ms
+bun-jit,cold-start,15.5 ms
+bun-jit,warm-start,median 17.3 ms, p95 21.0 ms
+bun-aot,cold-start,FAILED
+scriptc,cold-start,1.7 ms
+scriptc,warm-start,median 1.8 ms, p95 2.6 ms
+scriptc-strict,cold-start,1.4 ms
+scriptc-strict,warm-start,median 1.4 ms, p95 1.6 ms
+bun run,size-mib,N/A
+bun run,startup-rss-mib,32.8
+bun-jit,size-mib,104.19
+bun-jit,startup-rss-mib,29.4
+bun-aot,size-mib,FAILED
+scriptc,size-mib,2.83
+scriptc,startup-rss-mib,9.8
+scriptc-strict,size-mib,2.83
+scriptc-strict,startup-rss-mib,9.8

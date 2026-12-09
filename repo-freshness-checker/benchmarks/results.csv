@@ -1,0 +1,12 @@
+scenario,value,unit
+extraction-100,0.14,ms
+extraction-1000,0.67,ms
+extraction-10000,7.62,ms
+classification-1000,0.12,ms
+classification-10000,1.14,ms
+classification-100000,14.78,ms
+processing-1000,76.86,ms
+processing-throughput,13010.67,repos/s
+processing-max-concurrent,15.00,ops
+processing-retries,1.59,ms
+processing-cancel,0.93,ms

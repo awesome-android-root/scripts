@@ -1,0 +1,98 @@
+name: Release native binary
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: native-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      SCRIPTC_CACHE_DIR: ${{ github.workspace }}/.scriptc
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.bun/install/cache
+            .scriptc
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('bun.lock', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-bun-
+
+      - name: Install native toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y clang
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Select release tag
+        id: release-version
+        run: |
+          RELEASE_DATE="$(date -u +%Y.%m.%d)"
+          NEXT_NUMBER="$(
+            git ls-remote --refs origin "refs/tags/${RELEASE_DATE}-*" |
+              awk -v prefix="${RELEASE_DATE}-" '
+                {
+                  tag = $2
+                  sub(/^refs\/tags\//, "", tag)
+                  if (index(tag, prefix) != 1) next
+                  number = substr(tag, length(prefix) + 1)
+                  if (number ~ /^[0-9]+$/ && number + 0 > max) max = number + 0
+                }
+                END { print max + 1 }
+              '
+          )"
+          RELEASE_TAG="${RELEASE_DATE}-${NEXT_NUMBER}"
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Typecheck, format check, and test
+        run: |
+          bun run typecheck
+          bun run format:check
+          bun test
+
+      - name: Verify compilation approaches
+        run: |
+          # A: source runtime
+          bun run src/cli/main.ts --version
+          # B: Bun JIT executable
+          bun run build:bun-jit
+          ./dist/rfc-bun-jit --version
+          # C: Bun AOT - experimental; allowed to be unavailable
+          bun run build:bun-aot || echo "bun compile (AOT) unavailable - documented, not released"
+          # D: scriptc (the production build) + coverage gate
+          bun run coverage:native
+          bun run build:scriptc
+          ./dist/rfc-scriptc --version
+
+      - name: Build release executable
+        run: |
+          cp dist/rfc-scriptc dist/rfc
+          install -Dm755 dist/rfc release/rfc-linux-x86_64
+          (cd release && sha256sum rfc-linux-x86_64 > SHA256SUMS)
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
+        run: |
+          gh release create "$RELEASE_TAG" \
+            release/rfc-linux-x86_64 \
+            release/SHA256SUMS \
+            --target "$GITHUB_SHA" \
+            --title "$RELEASE_TAG" \
+            --generate-notes

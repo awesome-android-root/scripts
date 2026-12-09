@@ -4,9 +4,19 @@ A collection of utility scripts used to maintain and automate parts of the [Awes
 
 ## Scripts
 
+### `repo-freshness-checker`
+
+`rfc` - a small, fast, CLI-only GitHub repository freshness checker. Reads
+Markdown files, verifies each repository referenced by a real `github.com` URL
+via the GitHub API (fresh every run - nothing is cached between runs), and
+writes Markdown and standalone HTML reports.
+See [`repo-freshness-checker/README.md`](repo-freshness-checker/README.md) for
+setup and usage.
+
 ### `repo_freshness_checker`
 
-Checks GitHub repositories for update activity and generates Markdown or HTML reports with freshness metrics, health scores, and star counts. Supports a local browser app and CLI. The original Python implementation is preserved under `repo_freshness_checker/`.
+The original Python implementation, preserved under `repo_freshness_checker/`
+for reference.
 
 ## Moved out
 
